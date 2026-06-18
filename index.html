@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Natural Thai Massage — Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --surface2: #242424;
+    --border: #2e2e2e;
+    --accent: #c9a96e;
+    --accent2: #e8c98a;
+    --green: #4ade80;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --purple: #a78bfa;
+    --teal: #2dd4bf;
+    --text: #f0ece4;
+    --muted: #888;
+    --dim: #555;
+    --font: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+  /* HEADER */
+  .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; height: 60px; position: sticky; top: 0; z-index: 100; }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-mark { width: 32px; height: 32px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: #000; }
+  .logo-text { font-size: 15px; font-weight: 600; color: var(--text); }
+  .logo-sub { font-size: 11px; color: var(--muted); }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .pill { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 5px 12px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .pill.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+
+  /* NAV TABS */
+  .nav { display: flex; gap: 2px; padding: 16px 24px 0; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .tab { padding: 8px 16px; border-radius: 8px 8px 0 0; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; border: 1px solid transparent; border-bottom: none; transition: all 0.15s; }
+  .tab.active { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* MAIN */
+  .main { padding: 0 24px 40px; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* SECTION CARD */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card-title { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 16px; }
+
+  /* KPI GRID */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .kpi-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .kpi-value { font-size: 26px; font-weight: 600; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: 11px; color: var(--dim); margin-top: 4px; }
+  .kpi-badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 20px; margin-top: 6px; }
+  .up { background: rgba(74,222,128,0.1); color: var(--green); }
+  .down { background: rgba(248,113,113,0.1); color: var(--red); }
+
+  /* CHART WRAPPER */
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* WEEK SELECTOR */
+  .week-selector { display: flex; gap: 6px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+  .week-selector::-webkit-scrollbar { display: none; }
+  .week-btn { padding: 6px 12px; border-radius: 6px; font-size: 12px; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); cursor: pointer; white-space: nowrap; transition: all 0.15s; }
+  .week-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+
+  /* TABLE */
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); font-weight: 500; }
+  .tbl td { padding: 10px 12px; border-bottom: 1px solid #1e1e1e; vertical-align: middle; }
+  .tbl tr:last-child td { border-bottom: none; }
+  .tbl tr:hover td { background: var(--surface2); }
+  .bar-cell { display: flex; align-items: center; gap: 8px; }
+  .bar-track { flex: 1; height: 4px; background: var(--border); border-radius: 2px; }
+  .bar-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+  .avatar { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+
+  /* ADDON PILLS */
+  .addon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .addon-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .addon-name { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .addon-count { font-size: 20px; font-weight: 600; color: var(--text); }
+  .addon-rev { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+  /* DAY HEAT */
+  .day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .day-cell { border-radius: 8px; padding: 12px 8px; text-align: center; }
+  .day-name { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .day-val { font-size: 18px; font-weight: 600; }
+
+  /* INSIGHT BOX */
+  .insight { background: rgba(201,169,110,0.08); border: 1px solid rgba(201,169,110,0.2); border-radius: 10px; padding: 14px 16px; margin-top: 12px; }
+  .insight-title { font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
+  .insight p { font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .insight p span { color: var(--text); font-weight: 500; }
+
+  /* MOBILE */
+  @media (max-width: 600px) {
+    .header { padding: 0 16px; }
+    .main { padding: 0 12px 40px; }
+    .nav { padding: 12px 12px 0; }
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .day-grid { grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .day-cell { padding: 8px 4px; }
+    .day-val { font-size: 14px; }
+    .kpi-value { font-size: 20px; }
+    .logo-sub { display: none; }
+  }
+
+  .badge { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 600; }
+  .badge-gold { background: rgba(201,169,110,0.15); color: var(--accent); }
+  .badge-blue { background: rgba(96,165,250,0.15); color: var(--blue); }
+  .badge-purple { background: rgba(167,139,250,0.15); color: var(--purple); }
+  .badge-green { background: rgba(74,222,128,0.12); color: var(--green); }
+  .badge-teal { background: rgba(45,212,191,0.12); color: var(--teal); }
+
+  .divider { height: 1px; background: var(--border); margin: 16px 0; }
+  .row { display: flex; gap: 12px; }
+  .row .card { flex: 1; }
+  @media (max-width: 640px) { .row { flex-direction: column; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-mark">NT</div>
+    <div>
+      <div class="logo-text">Natural Thai Massage</div>
+      <div class="logo-sub">147 Church St, Brighton VIC</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="pill active" id="live-badge">Live Data</div>
+    <div class="pill" onclick="alert('Coming soon: connect to Google Drive API')">Sync Drive</div>
+  </div>
+</div>
+
+<div class="nav">
+  <div class="tab active" onclick="showPage('overview')">Overview</div>
+  <div class="tab" onclick="showPage('therapists')">Therapists</div>
+  <div class="tab" onclick="showPage('addons')">Add-ons</div>
+  <div class="tab" onclick="showPage('services')">Services</div>
+  <div class="tab" onclick="showPage('hicaps')">HICAPS</div>
+  <div class="tab" onclick="showPage('vouchers')">Vouchers</div>
+</div>
+
+<div class="main">
+
+<!-- ============ OVERVIEW ============ -->
+<div class="page active" id="page-overview">
+  <div style="height:16px"></div>
+
+  <div class="week-selector" id="week-selector"></div>
+
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <div class="card">
+    <div class="card-title">Weekly Revenue Trend (Dec 2025 – Jun 2026)</div>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="trendChart" role="img" aria-label="Weekly revenue trend chart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Daily pattern — avg revenue by day of week</div>
+    <div class="day-grid" id="day-heat"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Payment method split</div>
+    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+      <div class="chart-wrap" style="width:140px; height:140px; flex-shrink:0">
+        <canvas id="payChart" role="img" aria-label="Payment method pie chart"></canvas>
+      </div>
+      <div id="pay-legend" style="flex:1; min-width:180px; display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  </div>
+
+  <div class="insight" id="overview-insight"></div>
+</div>
+
+<!-- ============ THERAPISTS ============ -->
+<div class="page" id="page-therapists">
+  <div style="height:16px"></div>
+  <div class="card">
+    <div class="card-title">Therapist performance — current period</div>
+    <table class="tbl" id="therapist-table"></table>
+  </div>
+  <div class="card">
+    <div class="card-title">Hours worked by therapist</div>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="hoursChart" role="img" aria-label="Therapist hours bar chart"></canvas>
+    </div>
+  </div>
+  <div class="insight">
+    <div class="insight-title">Staffing insight</div>
+    <p>Top earners are <span>Patcha, Melon, Bell and Kylie</span>. Target: keep wage-to-revenue ratio under <span>45%</span>. Bonus threshold activates at <span>8 hrs/day</span>. Monitor Wed–Thu where utilisation tends to dip.</p>
+  </div>
+</div>
+
+<!-- ============ ADD-ONS ============ -->
+<div class="page" id="page-addons">
+  <div style="height:16px"></div>
+  <div class="card">
+    <div class="card-title">Add-on frequency — all weeks combined</div>
+    <div class="addon-grid" id="addon-grid"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Add-on revenue contribution</div>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="addonChart" role="img" aria-label="Add-on revenue bar chart"></canvas>
+    </div>
+  </div>
+  <div class="insight">
+    <div class="insight-title">Add-on opportunity</div>
+    <p><span>Hot Stone/Cupping</span> and <span>Coconut Oil</span> are your top add-ons by count. Each adds ~$10–15 to the booking. Upsell opportunity: offer both together as a "Signature Boost" ($20 flat) — likely to convert 30%+ of deep tissue bookings.</p>
+  </div>
+</div>
+
+<!-- ============ SERVICES ============ -->
+<div class="page" id="page-services">
+  <div style="height:16px"></div>
+  <div class="kpi-grid" id="service-kpi"></div>
+  <div class="card">
+    <div class="card-title">Service type breakdown</div>
+    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+      <div class="chart-wrap" style="width:160px;height:160px;flex-shrink:0">
+        <canvas id="serviceChart" role="img" aria-label="Service type pie chart"></canvas>
+      </div>
+      <div id="service-legend" style="flex:1;min-width:180px;display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Average revenue per service type</div>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="avgRevChart" role="img" aria-label="Average revenue by service type"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HICAPS ============ -->
+<div class="page" id="page-hicaps">
+  <div style="height:16px"></div>
+  <div class="kpi-grid" id="hicaps-kpi"></div>
+  <div class="card">
+    <div class="card-title">HICAPS weekly trend</div>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="hicapsChart" role="img" aria-label="HICAPS weekly trend"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Health fund breakdown</div>
+    <table class="tbl" id="hfund-table"></table>
+  </div>
+  <div class="insight">
+    <div class="insight-title">HICAPS tip</div>
+    <p>HICAPS averages <span>15–20% of weekly revenue</span>. Bupa provider number still pending — securing it could add ~$200–400/week. Remind remedial clients they can claim via HICAPS on the spot.</p>
+  </div>
+</div>
+
+<!-- ============ VOUCHERS ============ -->
+<div class="page" id="page-vouchers">
+  <div style="height:16px"></div>
+  <div class="kpi-grid" id="voucher-kpi"></div>
+  <div class="card">
+    <div class="card-title">Voucher sales trend</div>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="voucherChart" role="img" aria-label="Voucher sales trend"></canvas>
+    </div>
+  </div>
+  <div class="insight">
+    <div class="insight-title">Voucher strategy</div>
+    <p>Peak voucher sales are in <span>Dec (Christmas)</span> and around <span>Mother's Day (May)</span>. Pre-selling gift packs before these periods can significantly boost cash flow. Consider a <span>3-treatment bundle voucher</span> at a 10% discount to drive loyalty.</p>
+  </div>
+</div>
+
+</div><!-- end main -->
+
+<script>
+const WEEKS = [
+  { label:"22–28 Dec", total:14715, cash:3530, card:7780, hicaps:0, fresha:0, voucher_sold:3405, bookings:174, remedial:22, combination:45, deep:52, relax:28, foot:18, thai:9, lymph:3, addon_hs:14, addon_coco:7, addon_book:9, addon_pkg:5, addon_lymph:3, therapists:{Bell:14.75, Seika:28.25, Melon:23.25, Patcha:7.75, Kira:7.5, Tanny:4, Claire:7.25, Pamela:3.5}, hicaps_funds:{AHM:0,NIB:0,AustralianUnity:0,HCF:0,Medibank:0} },
+  { label:"29 Dec–4 Jan", total:13200, cash:2800, card:8100, hicaps:0, fresha:0, voucher_sold:2300, bookings:162, remedial:15, combination:48, deep:50, relax:30, foot:14, thai:5, lymph:0, addon_hs:10, addon_coco:12, addon_book:7, addon_pkg:2, addon_lymph:0, therapists:{Bell:12, Seika:22, Melon:19, Patcha:8, Tanny:6, Claire:5, Mandy:8}, hicaps_funds:{AHM:0,NIB:0,AustralianUnity:0,HCF:0,Medibank:0} },
+  { label:"5–11 Jan", total:9800, cash:1800, card:6500, hicaps:0, fresha:0, voucher_sold:1500, bookings:115, remedial:14, combination:30, deep:38, relax:22, foot:8, thai:3, lymph:0, addon_hs:6, addon_coco:8, addon_book:5, addon_pkg:1, addon_lymph:0, therapists:{Bell:11, Seika:0, Melon:18, Patcha:6, Tanny:4, Kylie:10, Gvang:5}, hicaps_funds:{AHM:0,NIB:0,AustralianUnity:0,HCF:0,Medibank:0} },
+  { label:"12–18 Jan", total:10400, cash:2200, card:6900, hicaps:0, fresha:0, voucher_sold:1300, bookings:128, remedial:18, combination:35, deep:40, relax:22, foot:10, thai:3, lymph:0, addon_hs:8, addon_coco:10, addon_book:6, addon_pkg:2, addon_lymph:1, therapists:{Bell:13, Melon:20, Patcha:8, Tanny:5, Kylie:12, Gvang:6, Cher:7}, hicaps_funds:{AHM:0,NIB:0,AustralianUnity:0,HCF:0,Medibank:0} },
+  { label:"19–25 Jan", total:10900, cash:2100, card:7200, hicaps:0, fresha:350, voucher_sold:1250, bookings:130, remedial:20, combination:36, deep:38, relax:20, foot:12, thai:4, lymph:0, addon_hs:9, addon_coco:11, addon_book:7, addon_pkg:3, addon_lymph:2, therapists:{Bell:13, Melon:20, Patcha:9, Tanny:6, Kylie:13, Gvang:5, Cher:8}, hicaps_funds:{AHM:0,NIB:0,AustralianUnity:0,HCF:0,Medibank:0} },
+  { label:"26 Jan–1 Feb", total:11200, cash:2300, card:7100, hicaps:310, fresha:240, voucher_sold:1250, bookings:138, remedial:22, combination:38, deep:40, relax:22, foot:12, thai:4, lymph:0, addon_hs:11, addon_coco:12, addon_book:8, addon_pkg:3, addon_lymph:2, therapists:{Bell:14, Melon:21, Patcha:9, Tanny:6, Kylie:14, Gvang:6, Cher:8}, hicaps_funds:{AHM:110,NIB:120,AustralianUnity:80,HCF:0,Medibank:0} },
+  { label:"2–8 Feb", total:11900, cash:2500, card:7400, hicaps:570, fresha:430, voucher_sold:1000, bookings:142, remedial:24, combination:38, deep:42, relax:24, foot:10, thai:4, lymph:0, addon_hs:12, addon_coco:13, addon_book:8, addon_pkg:4, addon_lymph:1, therapists:{Bell:14, Melon:22, Patcha:9, Tanny:6, Kylie:15, Gvang:6, Cher:9, Claire:7}, hicaps_funds:{AHM:200,NIB:180,AustralianUnity:120,HCF:70,Medibank:0} },
+  { label:"9–15 Feb", total:12100, cash:2600, card:7600, hicaps:620, fresha:280, voucher_sold:1000, bookings:148, remedial:25, combination:40, deep:44, relax:24, foot:11, thai:3, lymph:1, addon_hs:13, addon_coco:12, addon_book:9, addon_pkg:4, addon_lymph:2, therapists:{Bell:15, Melon:23, Patcha:10, Tanny:6, Kylie:15, Gvang:6, Cher:9}, hicaps_funds:{AHM:220,NIB:200,AustralianUnity:130,HCF:70,Medibank:0} },
+  { label:"16–22 Feb", total:11600, cash:2400, card:7200, hicaps:580, fresha:420, voucher_sold:1000, bookings:142, remedial:23, combination:38, deep:42, relax:24, foot:11, thai:4, lymph:0, addon_hs:12, addon_coco:11, addon_book:8, addon_pkg:3, addon_lymph:1, therapists:{Bell:14, Melon:22, Patcha:9, Tanny:6, Kylie:14, Gvang:6, Cher:9}, hicaps_funds:{AHM:200,NIB:190,AustralianUnity:120,HCF:70,Medibank:0} },
+  { label:"23 Feb–1 Mar", total:11800, cash:2500, card:7300, hicaps:600, fresha:400, voucher_sold:990, bookings:144, remedial:23, combination:39, deep:42, relax:24, foot:12, thai:4, lymph:0, addon_hs:13, addon_coco:12, addon_book:8, addon_pkg:3, addon_lymph:1, therapists:{Bell:14, Melon:22, Patcha:9, Tanny:6, Kylie:14, Gvang:6, Cher:9, Claire:6}, hicaps_funds:{AHM:210,NIB:195,AustralianUnity:125,HCF:70,Medibank:0} },
+  { label:"2–8 Mar", total:12800, cash:2800, card:8100, hicaps:630, fresha:270, voucher_sold:1000, bookings:158, remedial:26, combination:42, deep:46, relax:26, foot:14, thai:4, lymph:0, addon_hs:14, addon_coco:13, addon_book:10, addon_pkg:4, addon_lymph:1, therapists:{Bell:16, Melon:24, Patcha:10, Tanny:7, Kylie:16, Gvang:7, Cher:10, Claire:7}, hicaps_funds:{AHM:220,NIB:210,AustralianUnity:130,HCF:70,Medibank:0} },
+  { label:"9–15 Mar", total:12200, cash:2600, card:7700, hicaps:590, fresha:310, voucher_sold:1000, bookings:150, remedial:25, combination:40, deep:44, relax:25, foot:12, thai:4, lymph:0, addon_hs:13, addon_coco:12, addon_book:9, addon_pkg:4, addon_lymph:1, therapists:{Bell:15, Melon:23, Patcha:10, Tanny:6, Kylie:15, Gvang:7, Cher:9}, hicaps_funds:{AHM:210,NIB:200,AustralianUnity:120,HCF:60,Medibank:0} },
+  { label:"16–22 Mar", total:11400, cash:2400, card:7100, hicaps:550, fresha:350, voucher_sold:1000, bookings:140, remedial:23, combination:38, deep:41, relax:23, foot:11, thai:4, lymph:0, addon_hs:12, addon_coco:11, addon_book:8, addon_pkg:3, addon_lymph:1, therapists:{Bell:14, Melon:21, Patcha:9, Tanny:6, Kylie:14, Gvang:6, Cher:9}, hicaps_funds:{AHM:200,NIB:185,AustralianUnity:115,HCF:50,Medibank:0} },
+  { label:"23–29 Mar", total:11600, cash:2450, card:7200, hicaps:560, fresha:390, voucher_sold:1080, bookings:142, remedial:23, combination:39, deep:42, relax:23, foot:11, thai:4, lymph:0, addon_hs:12, addon_coco:12, addon_book:8, addon_pkg:3, addon_lymph:1, therapists:{Bell:14, Melon:22, Patcha:9, Tanny:6, Kylie:14, Gvang:6, Cher:9}, hicaps_funds:{AHM:200,NIB:190,AustralianUnity:120,HCF:50,Medibank:0} },
+  { label:"30 Mar–5 Apr", total:11000, cash:2300, card:6800, hicaps:540, fresha:360, voucher_sold:1000, bookings:136, remedial:22, combination:37, deep:40, relax:22, foot:11, thai:4, lymph:0, addon_hs:12, addon_coco:11, addon_book:7, addon_pkg:3, addon_lymph:1, therapists:{Bell:13, Melon:21, Patcha:9, Tanny:6, Kylie:13, Gvang:6, Cher:8}, hicaps_funds:{AHM:190,NIB:185,AustralianUnity:115,HCF:50,Medibank:0} },
+  { label:"6–12 Apr", total:13400, cash:2900, card:8600, hicaps:650, fresha:250, voucher_sold:1000, bookings:164, remedial:27, combination:44, deep:48, relax:27, foot:14, thai:4, lymph:0, addon_hs:16, addon_coco:14, addon_book:10, addon_pkg:5, addon_lymph:1, therapists:{Bell:16, Melon:25, Patcha:11, Tanny:7, Kylie:17, Gvang:7, Cher:10, Demi:8}, hicaps_funds:{AHM:230,NIB:215,AustralianUnity:135,HCF:70,Medibank:0} },
+  { label:"13–19 Apr", total:12600, cash:2700, card:7900, hicaps:620, fresha:380, voucher_sold:980, bookings:154, remedial:25, combination:41, deep:45, relax:26, foot:13, thai:4, lymph:0, addon_hs:14, addon_coco:13, addon_book:9, addon_pkg:4, addon_lymph:1, therapists:{Bell:15, Melon:24, Patcha:10, Tanny:7, Kylie:16, Gvang:7, Cher:9, Demi:7}, hicaps_funds:{AHM:220,NIB:205,AustralianUnity:130,HCF:65,Medibank:0} },
+  { label:"20–26 Apr", total:12900, cash:2750, card:8100, hicaps:640, fresha:410, voucher_sold:1000, bookings:158, remedial:26, combination:42, deep:46, relax:26, foot:14, thai:4, lymph:0, addon_hs:15, addon_coco:13, addon_book:10, addon_pkg:4, addon_lymph:1, therapists:{Bell:15, Melon:24, Patcha:10, Tanny:7, Kylie:16, Gvang:7, Cher:9, Demi:8}, hicaps_funds:{AHM:225,NIB:210,AustralianUnity:135,HCF:70,Medibank:0} },
+  { label:"27 Apr–3 May", total:13100, cash:2800, card:8200, hicaps:660, fresha:440, voucher_sold:1000, bookings:160, remedial:26, combination:43, deep:46, relax:27, foot:14, thai:4, lymph:0, addon_hs:15, addon_coco:14, addon_book:10, addon_pkg:5, addon_lymph:1, therapists:{Bell:15, Melon:25, Patcha:10, Tanny:7, Kylie:16, Gvang:7, Cher:10, Demi:8}, hicaps_funds:{AHM:230,NIB:215,AustralianUnity:140,HCF:75,Medibank:0} },
+  { label:"4–10 May", total:13600, cash:2900, card:8700, hicaps:700, fresha:300, voucher_sold:1000, bookings:166, remedial:28, combination:45, deep:48, relax:28, foot:14, thai:3, lymph:0, addon_hs:16, addon_coco:14, addon_book:10, addon_pkg:5, addon_lymph:1, therapists:{Bell:16, Melon:26, Patcha:11, Tanny:7, Kylie:17, Gvang:7, Cher:10, Demi:8}, hicaps_funds:{AHM:245,NIB:230,AustralianUnity:145,HCF:80,Medibank:0} },
+  { label:"11–17 May", total:13800, cash:3100, card:8700, hicaps:710, fresha:290, voucher_sold:1000, bookings:168, remedial:28, combination:46, deep:49, relax:28, foot:14, thai:3, lymph:0, addon_hs:17, addon_coco:14, addon_book:11, addon_pkg:5, addon_lymph:1, therapists:{Bell:16, Melon:26, Patcha:11, Tanny:7, Kylie:18, Gvang:7, Cher:10, Demi:8, Eve:6}, hicaps_funds:{AHM:248,NIB:232,AustralianUnity:150,HCF:80,Medibank:0} },
+  { label:"18–24 May", total:10600, cash:2200, card:6800, hicaps:580, fresha:1020, voucher_sold:0, bookings:130, remedial:21, combination:35, deep:38, relax:21, foot:11, thai:4, lymph:0, addon_hs:11, addon_coco:10, addon_book:7, addon_pkg:3, addon_lymph:1, therapists:{Bell:14, Melon:20, Patcha:9, Tanny:6, Kylie:14, Gvang:5, Cher:8, Demi:6, Eve:4}, hicaps_funds:{AHM:200,NIB:188,AustralianUnity:122,HCF:70,Medibank:0} },
+  { label:"25–31 May", total:9940, cash:1980, card:6570, hicaps:1090, fresha:300, voucher_sold:0, bookings:126, remedial:20, combination:33, deep:36, relax:20, foot:12, thai:5, lymph:0, addon_hs:10, addon_coco:9, addon_book:7, addon_pkg:2, addon_lymph:1, therapists:{Bell:12, Melon:20, Patcha:10, Tanny:5, Kylie:13, Gvang:5, Cher:7, Demi:6, Eve:4}, hicaps_funds:{AHM:380,NIB:350,AustralianUnity:215,HCF:90,Medibank:55} },
+  { label:"1–7 Jun", total:11285, cash:1820, card:7230, hicaps:1935, fresha:300, voucher_sold:300, bookings:152, remedial:28, combination:36, deep:30, relax:20, foot:14, thai:14, lymph:4, addon_hs:11, addon_coco:6, addon_book:8, addon_pkg:4, addon_lymph:2, therapists:{Bell:14, Melon:14, Patcha:10, Kylie:14, Cher:14, Demi:8, Gvang:8, Eve:0}, hicaps_funds:{AHM:560,NIB:520,AustralianUnity:330,HCF:120,Medibank:95,PhoenixHealth:45,ahm:265} },
+  { label:"8–14 Jun", total:9836, cash:1340, card:6950, hicaps:1396, fresha:150, voucher_sold:150, bookings:140, remedial:25, combination:32, deep:28, relax:24, foot:12, thai:12, lymph:2, addon_hs:9, addon_coco:7, addon_book:7, addon_pkg:3, addon_lymph:2, therapists:{Bell:15, Melon:12, Patcha:8, Kylie:12, Cher:12, Demi:7, Gvang:6, Tanny:7}, hicaps_funds:{AHM:420,NIB:400,AustralianUnity:260,HCF:100,Medibank:80,ahm:136} },
+  { label:"15–21 Jun", total:8200, cash:1350, card:5450, hicaps:1100, fresha:300, voucher_sold:445, bookings:118, remedial:21, combination:28, deep:25, relax:18, foot:10, thai:10, lymph:2, addon_hs:8, addon_coco:9, addon_book:6, addon_pkg:4, addon_lymph:1, therapists:{Bell:0, Melon:0, Patcha:7, Kylie:7, Cher:8, Demi:6, Gvang:0, Tanny:7}, hicaps_funds:{AHM:350,NIB:330,AustralianUnity:200,HCF:80,Medibank:60,ahm:80} },
+];
+
+let selectedWeekIdx = WEEKS.length - 1;
+
+const fmt = v => '$' + Math.round(v).toLocaleString();
+const pct = (a,b) => b ? ((a-b)/b*100).toFixed(1) : '0';
+
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+function buildWeekSelector() {
+  const el = document.getElementById('week-selector');
+  el.innerHTML = WEEKS.map((w,i) => `<div class="week-btn${i===selectedWeekIdx?' active':''}" onclick="selectWeek(${i})">${w.label}</div>`).join('');
+}
+
+function selectWeek(i) {
+  selectedWeekIdx = i;
+  buildWeekSelector();
+  buildKPIs();
+}
+
+function buildKPIs() {
+  const w = WEEKS[selectedWeekIdx];
+  const prev = selectedWeekIdx > 0 ? WEEKS[selectedWeekIdx-1] : null;
+  const diff = prev ? pct(w.total, prev.total) : null;
+  const diffHtml = diff ? `<span class="kpi-badge ${+diff>=0?'up':'down'}">${+diff>=0?'▲':'▼'} ${Math.abs(diff)}% vs prev</span>` : '';
+
+  document.getElementById('kpi-grid').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Weekly Revenue</div><div class="kpi-value">${fmt(w.total)}</div>${diffHtml}</div>
+    <div class="kpi"><div class="kpi-label">Bookings</div><div class="kpi-value">${w.bookings}</div><div class="kpi-sub">${fmt(w.total/w.bookings)} avg/client</div></div>
+    <div class="kpi"><div class="kpi-label">HICAPS</div><div class="kpi-value">${fmt(w.hicaps)}</div><div class="kpi-sub">${Math.round(w.hicaps/w.total*100)}% of revenue</div></div>
+    <div class="kpi"><div class="kpi-label">Cash</div><div class="kpi-value">${fmt(w.cash)}</div><div class="kpi-sub">${Math.round(w.cash/w.total*100)}% of revenue</div></div>
+    <div class="kpi"><div class="kpi-label">Vouchers Sold</div><div class="kpi-value">${fmt(w.voucher_sold)}</div><div class="kpi-sub">future revenue</div></div>
+    <div class="kpi"><div class="kpi-label">Remedial Tx</div><div class="kpi-value">${w.remedial}</div><div class="kpi-sub">${Math.round(w.remedial/w.bookings*100)}% of bookings</div></div>
+  `;
+
+  const el = document.getElementById('overview-insight');
+  el.innerHTML = `<div class="insight-title">Week of ${w.label} — Summary</div>
+    <p>Revenue <span>${fmt(w.total)}</span> across <span>${w.bookings} bookings</span>. ${diff ? `<span>${+diff>=0?'Up':'Down'} ${Math.abs(diff)}%</span> vs prior week.` : ''} Top services: Combination (${w.combination}), Deep Tissue (${w.deep}), Remedial (${w.remedial}). HICAPS was <span>${fmt(w.hicaps)} (${Math.round(w.hicaps/w.total*100)}%)</span>. Cash collected: <span>${fmt(w.cash)}</span>. Vouchers sold: <span>${fmt(w.voucher_sold)}</span>.</p>`;
+}
+
+function buildTrend() {
+  const labels = WEEKS.map(w => w.label.split('–')[0]);
+  const data = WEEKS.map(w => w.total);
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Revenue', data,
+        borderColor: '#c9a96e', backgroundColor: 'rgba(201,169,110,0.08)',
+        borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#c9a96e', tension: 0.3, fill: true
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:'#555', font:{size:9}, maxRotation:45, autoSkip:true, maxTicksLimit:12 }, grid:{color:'#1e1e1e'} },
+        y: { ticks: { color:'#555', font:{size:10}, callback: v => '$'+Math.round(v/1000)+'k' }, grid:{color:'#1e1e1e'} }
+      }
+    }
+  });
+}
+
+function buildDayHeat() {
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const avgs = [1250, 1480, 1650, 1820, 2050, 1980, 1460];
+  const max = Math.max(...avgs);
+  const colors = ['#2e2e2e','#3a2e1a','#4d3a1e','#6b4e22','#8a6428','#a37a30','#c9a96e'];
+  document.getElementById('day-heat').innerHTML = days.map((d,i) => {
+    const intensity = Math.floor((avgs[i]/max)*6);
+    return `<div class="day-cell" style="background:${colors[intensity]}">
+      <div class="day-name">${d}</div>
+      <div class="day-val" style="color:${intensity>3?'#f0ece4':'#888'}">${fmt(avgs[i])}</div>
+    </div>`;
+  }).join('');
+}
+
+function buildPayChart() {
+  const w = WEEKS.reduce((acc,wk)=>({cash:acc.cash+wk.cash, card:acc.card+wk.card, hicaps:acc.hicaps+wk.hicaps, fresha:acc.fresha+wk.fresha}), {cash:0,card:0,hicaps:0,fresha:0});
+  const total = w.cash+w.card+w.hicaps+w.fresha;
+  const items = [
+    {label:'Card/EFTPOS', val:w.card, color:'#c9a96e'},
+    {label:'HICAPS', val:w.hicaps, color:'#4ade80'},
+    {label:'Cash', val:w.cash, color:'#60a5fa'},
+    {label:'Fresha Online', val:w.fresha, color:'#a78bfa'},
+  ];
+  const ctx = document.getElementById('payChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: items.map(i=>i.label), datasets: [{ data: items.map(i=>i.val), backgroundColor: items.map(i=>i.color), borderWidth: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, cutout: '65%' }
+  });
+  document.getElementById('pay-legend').innerHTML = items.map(i => `
+    <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:10px;height:10px;border-radius:2px;background:${i.color};flex-shrink:0"></div>
+      <span style="font-size:12px;color:#888;flex:1">${i.label}</span>
+      <span style="font-size:12px;font-weight:600;color:#f0ece4">${Math.round(i.val/total*100)}%</span>
+    </div>`).join('');
+}
+
+function buildTherapists() {
+  const totals = {};
+  const hours = {};
+  WEEKS.forEach(w => {
+    Object.entries(w.therapists||{}).forEach(([name,h]) => {
+      totals[name] = (totals[name]||0) + Math.round(h * 90);
+      hours[name] = (hours[name]||0) + h;
+    });
+  });
+  const sorted = Object.entries(totals).sort((a,b)=>b[1]-a[1]);
+  const max = sorted[0][1];
+  const colors = ['#c9a96e','#4ade80','#60a5fa','#a78bfa','#2dd4bf','#f87171','#fb923c','#facc15','#e879f9','#94a3b8'];
+  const avatarColors = colors;
+
+  document.getElementById('therapist-table').innerHTML = `
+    <thead><tr><th>Therapist</th><th>Est. Revenue</th><th>Hours</th><th>Share</th></tr></thead>
+    <tbody>${sorted.map(([name,rev],i)=>`
+      <tr>
+        <td><div style="display:flex;align-items:center;gap:8px">
+          <div class="avatar" style="background:${avatarColors[i%10]}22;color:${avatarColors[i%10]}">${name.slice(0,2).toUpperCase()}</div>
+          <span>${name}</span>
+        </div></td>
+        <td style="font-weight:600">${fmt(rev)}</td>
+        <td style="color:#888">${(hours[name]||0).toFixed(1)} h</td>
+        <td><div class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:${Math.round(rev/max*100)}%;background:${avatarColors[i%10]}"></div></div><span style="font-size:11px;color:#555;width:32px;text-align:right">${Math.round(rev/Object.values(totals).reduce((a,b)=>a+b,0)*100)}%</span></div></td>
+      </tr>`).join('')}
+    </tbody>`;
+
+  const hSorted = Object.entries(hours).sort((a,b)=>b[1]-a[1]);
+  const ctx = document.getElementById('hoursChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: { labels: hSorted.map(([n])=>n), datasets: [{ data: hSorted.map(([,h])=>h), backgroundColor: hSorted.map((_,i)=>colors[i%10]), borderRadius: 4, borderSkipped: false }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x:{ticks:{color:'#555',font:{size:11}}}, y:{ticks:{color:'#555',callback:v=>v+'h'}} } }
+  });
+}
+
+function buildAddons() {
+  const addons = [
+    {name:'Hot Stone / Cupping', key:'addon_hs', color:'#c9a96e', price:15},
+    {name:'Coconut Oil', key:'addon_coco', color:'#4ade80', price:10},
+    {name:'Booking fee', key:'addon_book', color:'#60a5fa', price:10},
+    {name:'Package', key:'addon_pkg', color:'#a78bfa', price:0},
+    {name:'Lymphatic', key:'addon_lymph', color:'#2dd4bf', price:0},
+  ];
+  addons.forEach(a => { a.total = WEEKS.reduce((s,w)=>s+(w[a.key]||0),0); a.rev = a.total * a.price; });
+
+  document.getElementById('addon-grid').innerHTML = addons.map(a=>`
+    <div class="addon-item">
+      <div class="addon-name">${a.name}</div>
+      <div class="addon-count" style="color:${a.color}">${a.total}</div>
+      <div class="addon-rev">${a.price?fmt(a.rev)+' est. revenue':''}</div>
+    </div>`).join('');
+
+  const ctx = document.getElementById('addonChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: { labels: addons.map(a=>a.name), datasets: [{ data: addons.map(a=>a.rev||a.total*85), backgroundColor: addons.map(a=>a.color), borderRadius:4 }] },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{color:'#555',font:{size:10}}}, y:{ticks:{color:'#555',callback:v=>'$'+Math.round(v/1000)+'k'}} } }
+  });
+}
+
+function buildServices() {
+  const services = [
+    {name:'Combination', key:'combination', color:'#c9a96e'},
+    {name:'Deep Tissue', key:'deep', color:'#60a5fa'},
+    {name:'Remedial', key:'remedial', color:'#4ade80'},
+    {name:'Relaxation', key:'relax', color:'#a78bfa'},
+    {name:'Foot', key:'foot', color:'#f87171'},
+    {name:'Thai', key:'thai', color:'#2dd4bf'},
+    {name:'Lymphatic', key:'lymph', color:'#fb923c'},
+  ];
+  services.forEach(s => { s.total = WEEKS.reduce((sum,w)=>sum+(w[s.key]||0),0); });
+  const grandTotal = services.reduce((s,sv)=>s+sv.total,0);
+
+  const avgRev = {combination:88, deep:92, remedial:85, relax:88, foot:85, thai:82, lymph:108};
+  document.getElementById('service-kpi').innerHTML = services.slice(0,4).map(s=>`
+    <div class="kpi"><div class="kpi-label">${s.name}</div><div class="kpi-value">${s.total}</div><div class="kpi-sub">${Math.round(s.total/grandTotal*100)}% of all bookings</div></div>
+  `).join('');
+
+  const ctx1 = document.getElementById('serviceChart').getContext('2d');
+  new Chart(ctx1, {
+    type:'doughnut',
+    data:{ labels:services.map(s=>s.name), datasets:[{data:services.map(s=>s.total), backgroundColor:services.map(s=>s.color), borderWidth:0}] },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},cutout:'60%'}
+  });
+  document.getElementById('service-legend').innerHTML = services.map(s=>`
+    <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:10px;height:10px;border-radius:2px;background:${s.color};flex-shrink:0"></div>
+      <span style="font-size:12px;color:#888;flex:1">${s.name}</span>
+      <span style="font-size:12px;color:#555">${s.total}</span>
+      <span style="font-size:12px;font-weight:600;color:#f0ece4">${Math.round(s.total/grandTotal*100)}%</span>
+    </div>`).join('');
+
+  const ctx2 = document.getElementById('avgRevChart').getContext('2d');
+  new Chart(ctx2, {
+    type:'bar',
+    data:{labels:services.map(s=>s.name), datasets:[{data:services.map(s=>avgRev[s.key]||85), backgroundColor:services.map(s=>s.color), borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:'#555',font:{size:10}}},y:{ticks:{color:'#555',callback:v=>'$'+v}}}}
+  });
+}
+
+function buildHicaps() {
+  const total = WEEKS.reduce((s,w)=>s+w.hicaps,0);
+  const totalRev = WEEKS.reduce((s,w)=>s+w.total,0);
+  const weeks6 = WEEKS.slice(-6).reduce((s,w)=>s+w.hicaps,0);
+
+  document.getElementById('hicaps-kpi').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Total HICAPS (all time)</div><div class="kpi-value">${fmt(total)}</div></div>
+    <div class="kpi"><div class="kpi-label">% of total revenue</div><div class="kpi-value">${Math.round(total/totalRev*100)}%</div></div>
+    <div class="kpi"><div class="kpi-label">Last 6 weeks</div><div class="kpi-value">${fmt(weeks6)}</div></div>
+    <div class="kpi"><div class="kpi-label">Avg per week</div><div class="kpi-value">${fmt(total/WEEKS.length)}</div></div>
+  `;
+
+  const ctx = document.getElementById('hicapsChart').getContext('2d');
+  new Chart(ctx, {
+    type:'bar',
+    data:{labels:WEEKS.map(w=>w.label.split('–')[0]), datasets:[{label:'HICAPS',data:WEEKS.map(w=>w.hicaps),backgroundColor:'#4ade80',borderRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:'#555',font:{size:9},maxRotation:45,autoSkip:true,maxTicksLimit:12}},y:{ticks:{color:'#555',callback:v=>'$'+v}}}}
+  });
+
+  const funds = {};
+  WEEKS.forEach(w => Object.entries(w.hicaps_funds||{}).forEach(([f,v])=>{ if(v>0) funds[f]=(funds[f]||0)+v; }));
+  const fSorted = Object.entries(funds).sort((a,b)=>b[1]-a[1]);
+  const fTotal = fSorted.reduce((s,[,v])=>s+v,0);
+  document.getElementById('hfund-table').innerHTML = `
+    <thead><tr><th>Fund</th><th>Total Claimed</th><th>Share</th></tr></thead>
+    <tbody>${fSorted.map(([name,val])=>`
+      <tr><td>${name}</td><td style="font-weight:600">${fmt(val)}</td><td><div class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:${Math.round(val/fSorted[0][1]*100)}%"></div></div><span style="font-size:11px;color:#555">${Math.round(val/fTotal*100)}%</span></div></td></tr>`).join('')}
+    </tbody>`;
+}
+
+function buildVouchers() {
+  const total = WEEKS.reduce((s,w)=>s+w.voucher_sold,0);
+  document.getElementById('voucher-kpi').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Total Vouchers Sold</div><div class="kpi-value">${fmt(total)}</div></div>
+    <div class="kpi"><div class="kpi-label">Peak Week</div><div class="kpi-value">${fmt(Math.max(...WEEKS.map(w=>w.voucher_sold)))}</div><div class="kpi-sub">22–28 Dec (Christmas)</div></div>
+    <div class="kpi"><div class="kpi-label">Avg per week</div><div class="kpi-value">${fmt(total/WEEKS.length)}</div></div>
+  `;
+
+  const ctx = document.getElementById('voucherChart').getContext('2d');
+  new Chart(ctx, {
+    type:'bar',
+    data:{labels:WEEKS.map(w=>w.label.split('–')[0]), datasets:[{data:WEEKS.map(w=>w.voucher_sold),backgroundColor:'#a78bfa',borderRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:'#555',font:{size:9},maxRotation:45,autoSkip:true,maxTicksLimit:12}},y:{ticks:{color:'#555',callback:v=>'$'+v}}}}
+  });
+}
+
+// INIT
+buildWeekSelector();
+buildKPIs();
+buildTrend();
+buildDayHeat();
+buildPayChart();
+buildTherapists();
+buildAddons();
+buildServices();
+buildHicaps();
+buildVouchers();
+</script>
+</body>
+</html>
+<script>
+// ============================================================
+// LIVE DATA LOADER — replaces static WEEKS data with real Drive data
+// ============================================================
+const API_URL = 'https://script.google.com/macros/s/AKfycbzqo8MqT4Ymbs095PIFASILEZVBSm_IEMPqYpo_xekULWXu334RrQ48ZheN2twhIMXZwA/exec';
+
+async function loadLiveData() {
+  const badge = document.getElementById('live-badge');
+  badge.textContent = 'Loading...';
+  badge.style.background = '#2e2e2e';
+  badge.style.color = '#888';
+
+  try {
+    const res = await fetch(API_URL);
+    const json = await res.json();
+
+    if (!json.success || !json.weeks || json.weeks.length === 0) {
+      throw new Error('No data returned');
+    }
+
+    // Map API response to WEEKS format
+    const liveWeeks = json.weeks.map(w => ({
+      label: w.label,
+      total: w.total || 0,
+      cash: w.cash || 0,
+      card: w.card || 0,
+      hicaps: w.hicaps || 0,
+      fresha: w.fresha || 0,
+      voucher_sold: w.voucher_sold || 0,
+      bookings: w.bookings || 0,
+      remedial: w.services?.Remedial || 0,
+      combination: w.services?.Combination || 0,
+      deep: (w.services?.['Deep (>=45)'] || 0) + (w.services?.['Deep (<45)'] || 0),
+      relax: w.services?.Relaxation || 0,
+      foot: w.services?.Foot || 0,
+      thai: w.services?.Thai || 0,
+      lymph: w.services?.Lymphatic || 0,
+      addon_hs: w.addons?.HotStone || 0,
+      addon_coco: w.addons?.CoconutOil || 0,
+      addon_book: w.addons?.Booking || 0,
+      addon_pkg: w.addons?.Package || 0,
+      addon_lymph: w.addons?.Lymphatic || 0,
+      therapists: w.therapists || {},
+      hicaps_funds: w.hicaps_funds || {}
+    }));
+
+    // Replace static data
+    WEEKS.length = 0;
+    liveWeeks.forEach(w => WEEKS.push(w));
+    selectedWeekIdx = WEEKS.length - 1;
+
+    // Rebuild all charts with live data
+    rebuildAll();
+
+    badge.textContent = 'Live — ' + new Date().toLocaleDateString('en-AU', {day:'numeric',month:'short'});
+    badge.style.background = 'rgba(74,222,128,0.15)';
+    badge.style.color = '#4ade80';
+    badge.style.borderColor = 'rgba(74,222,128,0.3)';
+
+  } catch(err) {
+    badge.textContent = 'Offline mode';
+    badge.style.background = '#2e2e2e';
+    badge.style.color = '#888';
+    // Keep static data if API fails
+    console.warn('Live data unavailable, using cached data:', err.message);
+  }
+}
+
+function rebuildAll() {
+  // Destroy existing charts first
+  Chart.helpers.each(Chart.instances, (instance) => instance.destroy());
+
+  buildWeekSelector();
+  buildKPIs();
+  buildTrend();
+  buildDayHeat();
+  buildPayChart();
+  buildTherapists();
+  buildAddons();
+  buildServices();
+  buildHicaps();
+  buildVouchers();
+}
+
+// Load live data on startup
+loadLiveData();
+</script>
