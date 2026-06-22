@@ -1,173 +1,909 @@
-// ============================================================
-// Natural Thai Massage — Weekly Report API
-// วาง script นี้ใน Google Apps Script แล้ว Deploy เป็น Web App
-// ============================================================
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Natural Thai Massage — Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root{
+  --bg:#FBFAF8; --surface:#FFFFFF; --surface2:#F6F4F0;
+  --border:#EAE6DF; --border2:#E0DBD2;
+  --text:#2B2723; --muted:#908A80; --faint:#B5AEA3;
+  --accent:#A07C55; --accent-soft:#C9B79F; --accent-bg:#F3EDE4;
+  --c1:#A07C55; --c2:#869073; --c3:#BC8A5F; --c4:#9A9486; --c5:#7D8B6A; --c6:#C7A87C;
+  --good:#5F8A6B; --warn:#B5793F; --bad:#B5604F;
+  --r:10px; --r-lg:14px;
+  --font:'Inter','Helvetica Neue',-apple-system,BlinkMacSystemFont,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
 
-const FOLDER_ID = 'root'; // ไฟล์อยู่ใน My Drive โดยตรง
+/* HEADER */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.topbar-in{max-width:1180px;margin:0 auto;padding:0 22px;height:62px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:11px}
+.brand-mark{width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;letter-spacing:.02em}
+.brand-name{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.brand-sub{font-size:11px;color:var(--muted);margin-top:1px}
+.status{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--border);border-radius:30px;cursor:pointer;transition:.15s}
+.status:hover{background:var(--surface2)}
+.status .dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.status.live .dot{background:var(--good)}
 
-function doGet(e) {
-  const output = ContentService.createTextOutput();
-  output.setMimeType(ContentService.MimeType.JSON);
-  
-  try {
-    const data = getAllWeeklyData();
-    output.setContent(JSON.stringify({ success: true, weeks: data }));
-  } catch(err) {
-    output.setContent(JSON.stringify({ success: false, error: err.message }));
+/* TABS */
+.tabbar{background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:62px;z-index:90}
+.tabbar-in{max-width:1180px;margin:0 auto;padding:0 14px;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.tabbar-in::-webkit-scrollbar{display:none}
+.tab{padding:13px 16px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;transition:.15s;font-weight:500}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* LAYOUT */
+.wrap{max-width:1180px;margin:0 auto;padding:24px 22px 60px}
+.page{display:none}
+.page.on{display:block;animation:fade .3s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+.page-head{margin-bottom:20px}
+.page-title{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.page-desc{font-size:13px;color:var(--muted);margin-top:3px;max-width:640px}
+
+/* WEEK PICKER */
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:20px}
+.seg{display:inline-flex;background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:3px;gap:2px}
+.seg button{padding:7px 13px;font-size:12.5px;border:none;background:none;color:var(--muted);border-radius:6px;cursor:pointer;font-family:inherit;font-weight:500;transition:.15s;white-space:nowrap}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.lbl{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.07em;font-weight:600;margin-right:2px}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:13px;margin-bottom:22px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:17px 18px}
+.kpi-l{font-size:11.5px;color:var(--muted);font-weight:500;margin-bottom:9px;display:flex;align-items:center;gap:5px}
+.kpi-v{font-size:25px;font-weight:600;letter-spacing:-.02em;line-height:1}
+.kpi-s{font-size:11.5px;color:var(--faint);margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:20px;margin-top:8px}
+.chip.up{background:rgba(95,138,107,.12);color:var(--good)}
+.chip.dn{background:rgba(181,96,79,.12);color:var(--bad)}
+.chip.flat{background:var(--surface2);color:var(--muted)}
+
+/* CARD */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:20px;margin-bottom:16px}
+.card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.card-t{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.card-d{font-size:12px;color:var(--muted);margin-bottom:16px;margin-top:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+
+.chartbox{position:relative;width:100%}
+
+/* TABLE */
+.tbl-wrap{overflow-x:auto;margin:0 -2px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600;padding:9px 11px;text-align:left;border-bottom:1px solid var(--border2);white-space:nowrap}
+td{padding:11px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr{cursor:pointer;transition:.12s}
+tbody tr:hover{background:var(--surface2)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.av{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex-shrink:0}
+.name-cell{display:flex;align-items:center;gap:10px;font-weight:500}
+.tag{font-size:10px;padding:2px 7px;border-radius:5px;font-weight:600;letter-spacing:.02em}
+.tag-abn{background:var(--accent-bg);color:var(--accent)}
+.tag-cash{background:rgba(134,144,115,.15);color:#5e6b4a}
+.tag-hy{background:rgba(199,168,124,.2);color:#9a6f3a}
+.minibar{height:5px;background:var(--surface2);border-radius:3px;overflow:hidden;min-width:50px}
+.minibar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+
+/* INSIGHT */
+.note{background:var(--accent-bg);border:1px solid #E8DCC9;border-radius:var(--r);padding:14px 16px;margin-top:14px}
+.note-t{font-size:12px;font-weight:600;color:var(--accent);margin-bottom:5px;display:flex;align-items:center;gap:6px}
+.note p{font-size:12.5px;color:#6e6457;line-height:1.65}
+.note p b{color:var(--text);font-weight:600}
+.note.warn{background:#FBF1E8;border-color:#F0DCC4}
+.note.warn .note-t{color:var(--warn)}
+
+/* SELECT / COMPARE */
+.picker{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.ppill{padding:7px 13px;border:1px solid var(--border2);border-radius:30px;font-size:12.5px;cursor:pointer;background:var(--surface);transition:.15s;font-weight:500;color:var(--muted);user-select:none}
+.ppill:hover{border-color:var(--accent-soft)}
+.ppill.sel{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.cmp-grid{display:grid;gap:14px}
+.cmp-row{display:grid;grid-template-columns:140px 1fr;gap:14px;align-items:center;padding:11px 0;border-bottom:1px solid var(--border)}
+.cmp-row:last-child{border:none}
+.cmp-metric{font-size:12.5px;color:var(--muted);font-weight:500}
+.cmp-bars{display:flex;flex-direction:column;gap:7px}
+.cmp-bar{display:flex;align-items:center;gap:10px}
+.cmp-bar .cn{font-size:11.5px;width:54px;color:var(--text);font-weight:500}
+.cmp-bar .ct{flex:1;height:22px;background:var(--surface2);border-radius:5px;overflow:hidden;position:relative}
+.cmp-bar .cf{height:100%;border-radius:5px;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:11px;color:#fff;font-weight:600;min-width:fit-content}
+.win{font-size:10.5px;color:var(--good);font-weight:600;white-space:nowrap}
+
+/* PROFILE */
+.prof-head{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.prof-av{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;color:#fff}
+.prof-name{font-size:18px;font-weight:600}
+.prof-meta{font-size:12.5px;color:var(--muted);margin-top:2px}
+
+/* INPUTS */
+input[type=text],input[type=number],select{font-family:inherit;font-size:13px;padding:9px 12px;border:1px solid var(--border2);border-radius:8px;background:var(--surface);color:var(--text);width:100%}
+input:focus,select:focus{outline:none;border-color:var(--accent-soft)}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:11.5px;color:var(--muted);font-weight:500;margin-bottom:5px}
+.btn{font-family:inherit;font-size:13px;font-weight:600;padding:9px 16px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;transition:.15s}
+.btn:hover{opacity:.9}
+.btn-ghost{background:none;color:var(--accent)}
+
+/* QUERY RESULT */
+.qres{background:var(--surface2);border-radius:var(--r);padding:18px;margin-top:14px;font-size:13px;line-height:1.7}
+.qres b{color:var(--accent)}
+
+.empty{text-align:center;padding:50px 20px;color:var(--faint)}
+.spinner{width:30px;height:30px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;margin:0 auto 14px;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.row-flex{display:flex;gap:14px;flex-wrap:wrap}
+.editable{border-bottom:1px dashed var(--accent-soft);cursor:text}
+small.hint{font-size:11px;color:var(--faint)}
+
+@media(max-width:600px){
+  .wrap{padding:18px 14px 50px}
+  .kpis{grid-template-columns:repeat(2,1fr);gap:10px}
+  .kpi-v{font-size:20px}
+  .cmp-row{grid-template-columns:1fr;gap:8px}
+  .page-title{font-size:18px}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="brand-mark">NT</div>
+      <div>
+        <div class="brand-name">Natural Thai Massage</div>
+        <div class="brand-sub">147 Church St, Brighton · Analytics</div>
+      </div>
+    </div>
+    <div class="status" id="status" onclick="reload()">
+      <span class="dot"></span><span id="status-txt">ข้อมูลตัวอย่าง</span>
+    </div>
+  </div>
+</div>
+
+<div class="tabbar">
+  <div class="tabbar-in" id="tabbar"></div>
+</div>
+
+<div class="wrap" id="wrap"></div>
+
+<script>
+// ============================================================
+// CONFIG
+// ============================================================
+const API_URL = ''; // ใส่ Apps Script URL ที่นี่เมื่อ deploy เสร็จ
+
+// ============================================================
+// ข้อมูลจริง 2 สัปดาห์ (verify แล้วตรงทุกคน)
+// ============================================================
+const SEED = [
+{
+  label:'8 – 14 Jun', sortKey:20260608,
+  totalSales:11542.20, cash:3204, card:7988.20, hicaps:407.80, fresha:0, voucherSold:350, bookings:140,
+  therapists:{
+    Patcha:{type:'ABN',hours:36.5,pay:1576,income:3067.75},
+    Kylie:{type:'ABN',hours:30.75,pay:1375,income:2995},
+    Melon:{type:'Hybrid',hours:15,pay:638,income:1097.60},
+    Tanny:{type:'ABN',hours:11,pay:480,income:790},
+    Bell:{type:'ABN',hours:10.75,pay:452,income:945.60},
+    Cover:{type:'Cash',hours:8.5,pay:374,income:750},
+    Cher:{type:'Cash',hours:6.75,pay:275,income:566.25},
+    Demi:{type:'Cash',hours:5.5,pay:224,income:495},
+    Gvang:{type:'Cash',hours:5,pay:209,income:365}
+  },
+  addons:{Book:26,'Coconut Oil':14,'Hot Stone/Cupping':25,Package:15,Remedial:51,Lymphatic:12,'Hot Stone+Oil':7},
+  services:{Combination:33,'Deep Tissue':36,Remedial:25,Relaxation:24,Foot:12,Thai:12,Lymphatic:2}
+},
+{
+  label:'15 – 21 Jun', sortKey:20260615,
+  totalSales:13056.10, cash:4142, card:7989.10, hicaps:1023.90, fresha:0, voucherSold:925, bookings:130,
+  therapists:{
+    Patcha:{type:'ABN',hours:36.75,pay:1620,income:3040.45},
+    Kylie:{type:'ABN',hours:30.25,pay:1348,income:2176.85},
+    Tanny:{type:'ABN',hours:21.5,pay:938,income:1930.20},
+    Gvang:{type:'ABN',hours:21.25,pay:921,income:1843},
+    Cover:{type:'Cash',hours:17.25,pay:725,income:1280.60},
+    Melon:{type:'Hybrid',hours:14.5,pay:611,income:1275},
+    Cher:{type:'Cash',hours:7.75,pay:327,income:585}
+  },
+  addons:{Book:20,'Coconut Oil':18,'Hot Stone/Cupping':55,Package:9,Remedial:90,Lymphatic:6,'Hot Stone+Oil':21},
+  services:{Combination:30,'Deep Tissue':34,Remedial:28,Relaxation:24,Foot:11,Thai:10,Lymphatic:4}
+}
+];
+
+// ราคา add-on ที่ร้านเก็บลูกค้า (โดยประมาณ) vs จ่ายหมอ
+const ADDON_PAY={Book:2,'Coconut Oil':2,'Hot Stone/Cupping':5,Package:3,Remedial:3,Lymphatic:3,'Hot Stone+Oil':7};
+const ADDON_CHARGE={Book:0,'Coconut Oil':10,'Hot Stone/Cupping':15,Package:0,Remedial:0,Lymphatic:15,'Hot Stone+Oil':25};
+
+let DATA=JSON.parse(JSON.stringify(SEED));
+let curWeek=DATA.length-1;
+let charts={};
+
+// avatar colors
+const AVC=['#A07C55','#869073','#BC8A5F','#7D8B6A','#C7A87C','#9A9486','#A88B6B','#8B9B7C','#B59A6E'];
+const avatarColor=n=>AVC[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%AVC.length];
+
+// helpers
+const $=id=>document.getElementById(id);
+const money=v=>'$'+Math.round(v).toLocaleString();
+const money2=v=>'$'+(+v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=(a,b)=>b?((a-b)/b*100):0;
+const fmtPct=v=>(v>=0?'+':'')+v.toFixed(1)+'%';
+function destroyCharts(){Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});charts={}}
+
+const CHART_BASE={
+  responsive:true,maintainAspectRatio:false,
+  plugins:{legend:{display:false},tooltip:{
+    backgroundColor:'#2B2723',padding:10,cornerRadius:8,titleFont:{size:12},bodyFont:{size:12},displayColors:true,boxPadding:4
+  }},
+  scales:{
+    x:{ticks:{color:'#908A80',font:{size:10.5}},grid:{display:false},border:{color:'#EAE6DF'}},
+    y:{ticks:{color:'#908A80',font:{size:10.5}},grid:{color:'#F2EFE9'},border:{display:false}}
   }
-  
-  // Allow CORS for the dashboard
-  return output;
+};
+
+// ============================================================
+// TABS
+// ============================================================
+const TABS=[
+  {id:'sales',name:'ยอดขาย'},
+  {id:'pay',name:'เงินหมอ'},
+  {id:'compare',name:'เทียบหมอ'},
+  {id:'service',name:'บริการ & Add-on'},
+  {id:'query',name:'ถามรายวัน'},
+  {id:'insight',name:'วิเคราะห์'},
+  {id:'profit',name:'กำไร & ค่าใช้จ่าย'}
+];
+let curTab='sales';
+
+function buildTabs(){
+  $('tabbar').innerHTML=TABS.map(t=>
+    `<div class="tab${t.id===curTab?' on':''}" onclick="go('${t.id}')">${t.name}</div>`).join('');
+}
+function go(id){curTab=id;buildTabs();render()}
+
+// week picker html
+function weekPicker(){
+  return `<div class="controls">
+    <span class="lbl">สัปดาห์</span>
+    <div class="seg">${DATA.map((w,i)=>`<button class="${i===curWeek?'on':''}" onclick="setWeek(${i})">${w.label}</button>`).join('')}</div>
+  </div>`;
+}
+function setWeek(i){curWeek=i;render()}
+
+// ============================================================
+// RENDER ROUTER
+// ============================================================
+function render(){
+  destroyCharts();
+  const fn={sales:renderSales,pay:renderPay,compare:renderCompare,service:renderService,query:renderQuery,insight:renderInsight,profit:renderProfit}[curTab];
+  fn();
 }
 
-function getAllWeeklyData() {
-  const files = DriveApp.searchFiles(
-    "title contains 'Weekly Report Form' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false"
-  );
-  
-  const weeks = [];
-  
-  while (files.hasNext()) {
-    const file = files.next();
-    try {
-      const weekData = extractWeekData(file);
-      if (weekData) weeks.push(weekData);
-    } catch(e) {
-      // Skip files that can't be parsed
-    }
-  }
-  
-  // Sort by date
-  weeks.sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
-  return weeks;
-}
+// ============================================================
+// TAB 1 — SALES
+// ============================================================
+function renderSales(){
+  const w=DATA[curWeek], prev=curWeek>0?DATA[curWeek-1]:null;
+  const d=prev?pct(w.totalSales,prev.totalSales):0;
+  const avgTicket=w.totalSales/w.bookings;
+  const hicapsPct=w.hicaps/w.totalSales*100;
+  const grandTotal=DATA.reduce((s,x)=>s+x.totalSales,0);
 
-function extractWeekData(file) {
-  const ss = SpreadsheetApp.openById(file.getId());
-  const sheets = ss.getSheets();
-  
-  let totalCash = 0, totalCard = 0, totalHicaps = 0, totalFresha = 0;
-  let totalVoucherSold = 0, totalBookings = 0;
-  let serviceCount = { Remedial:0, Combination:0, 'Deep (>=45)':0, 'Deep (<45)':0, Relaxation:0, Foot:0, Thai:0, Lymphatic:0, Pregnancy:0 };
-  let addonCount = { HotStone:0, CoconutOil:0, Booking:0, Package:0, Lymphatic:0 };
-  let therapistHours = {};
-  let hicapsFunds = {};
-  
-  const dayNames = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
-  
-  sheets.forEach(sheet => {
-    const name = sheet.getName().toUpperCase().trim();
-    if (!dayNames.includes(name)) return;
-    
-    const data = sheet.getDataRange().getValues();
-    
-    data.forEach((row, rowIdx) => {
-      // Look for booking rows: col[0]=number, col[3]=service type, col[5]=staff
-      const rowNum = row[0];
-      if (!rowNum || isNaN(rowNum) || rowNum > 42) return;
-      
-      const customer = row[1] ? String(row[1]).trim() : '';
-      const serviceRaw = row[2] ? String(row[2]).trim() : '';
-      const mins = row[3];
-      const staff = row[4] ? String(row[4]).trim() : '';
-      const cash = parseFloat(String(row[5]).replace(/[$,\s]/g,'')) || 0;
-      const card = parseFloat(String(row[6]).replace(/[$,\s]/g,'')) || 0;
-      const freshaAmt = parseFloat(String(row[7]).replace(/[$,\s]/g,'')) || 0;
-      const hicaps = parseFloat(String(row[8]).replace(/[$,\s]/g,'')) || 0;
-      const note = row[12] ? String(row[12]).trim() : '';
-      const special = row[14] ? String(row[14]).trim() : '';
-      
-      if (!customer || !staff) return;
-      
-      totalCash += cash;
-      totalCard += card;
-      totalFresha += freshaAmt;
-      totalHicaps += hicaps;
-      totalBookings++;
-      
-      // Service type
-      const svc = serviceRaw.toLowerCase();
-      if (svc.includes('remedial')) serviceCount['Remedial']++;
-      else if (svc.includes('combination')) serviceCount['Combination']++;
-      else if (svc.includes('deep') && svc.includes('>=45')) serviceCount['Deep (>=45)']++;
-      else if (svc.includes('deep')) serviceCount['Deep (<45)']++;
-      else if (svc.includes('relaxation')) serviceCount['Relaxation']++;
-      else if (svc.includes('foot')) serviceCount['Foot']++;
-      else if (svc.includes('thai')) serviceCount['Thai']++;
-      else if (svc.includes('lymphatic')) serviceCount['Lymphatic']++;
-      else if (svc.includes('pregnancy')) serviceCount['Pregnancy']++;
-      
-      // Add-ons from Special column
-      if (special.toLowerCase().includes('hot stone') || special.toLowerCase().includes('cupping')) addonCount['HotStone']++;
-      if (special.toLowerCase().includes('coconut')) addonCount['CoconutOil']++;
-      if (special.toLowerCase().includes('book') && !special.toLowerCase().includes('package')) addonCount['Booking']++;
-      if (special.toLowerCase().includes('package') || svc.includes('pk')) addonCount['Package']++;
-      if (special.toLowerCase().includes('lymph')) addonCount['Lymphatic']++;
-      
-      // HICAPS funds from Note
-      if (hicaps > 0 && note) {
-        const noteL = note.toLowerCase();
-        if (noteL.includes('ahm') || noteL.includes('a.h.m')) hicapsFunds['AHM'] = (hicapsFunds['AHM']||0) + hicaps;
-        else if (noteL.includes('nib')) hicapsFunds['NIB'] = (hicapsFunds['NIB']||0) + hicaps;
-        else if (noteL.includes('medibank')) hicapsFunds['Medibank'] = (hicapsFunds['Medibank']||0) + hicaps;
-        else if (noteL.includes('hcf')) hicapsFunds['HCF'] = (hicapsFunds['HCF']||0) + hicaps;
-        else if (noteL.includes('australian unity')) hicapsFunds['Australian Unity'] = (hicapsFunds['Australian Unity']||0) + hicaps;
-        else if (noteL.includes('bupa')) hicapsFunds['Bupa'] = (hicapsFunds['Bupa']||0) + hicaps;
-        else if (noteL.includes('cbhs')) hicapsFunds['CBHS'] = (hicapsFunds['CBHS']||0) + hicaps;
-        else if (noteL.includes('phoenix')) hicapsFunds['Phoenix Health'] = (hicapsFunds['Phoenix Health']||0) + hicaps;
-        else hicapsFunds['Other'] = (hicapsFunds['Other']||0) + hicaps;
-      }
-    });
-    
-    // Find PAYMENT row for therapist hours
-    data.forEach(row => {
-      const label = String(row[0]||'').toUpperCase().trim();
-      if (label === 'PAYMENT') {
-        // Hours are in columns 14–26 (therapist columns)
-        const therapistCols = [
-          {name:'Bell',col:14},{name:'Eve',col:15},{name:'Tanny',col:16},
-          {name:'Prim',col:17},{name:'Jay',col:18},{name:'Melon',col:19},
-          {name:'Gvang',col:20},{name:'Patcha',col:21},{name:'Demi',col:22},
-          {name:'Cher',col:23},{name:'Kylie',col:24}
-        ];
-        therapistCols.forEach(({name, col}) => {
-          const val = String(row[col]||'');
-          const match = val.match(/^([\d.]+)/);
-          if (match) {
-            const hrs = parseFloat(match[1]);
-            if (hrs > 0) therapistHours[name] = (therapistHours[name]||0) + hrs;
-          }
-        });
-      }
-      
-      // Voucher sold totals
-      if (String(row[0]||'').toUpperCase().includes('TOTAL')) {
-        const vCash = parseFloat(String(row[2]||'').replace(/[$,\s]/g,'')) || 0;
-        const vCard = parseFloat(String(row[3]||'').replace(/[$,\s]/g,'')) || 0;
-        if (vCash + vCard > 10) totalVoucherSold += vCash + vCard;
-      }
-    });
+  $('wrap').innerHTML=`
+  <div class="page-head">
+    <div class="page-title">ภาพรวมยอดขาย</div>
+    <div class="page-desc">ยอดขายรวม ช่องทางชำระเงิน และแนวโน้มของร้าน — ตัวเลขจาก Total Sales ที่ระบบบันทึกไว้</div>
+  </div>
+  ${weekPicker()}
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-l">ยอดขายสัปดาห์นี้</div><div class="kpi-v">${money(w.totalSales)}</div>
+      ${prev?`<span class="chip ${d>=0?'up':'dn'}">${d>=0?'↑':'↓'} ${fmtPct(d)}</span>`:`<div class="kpi-s">${w.label}</div>`}</div>
+    <div class="kpi"><div class="kpi-l">จำนวนลูกค้า</div><div class="kpi-v">${w.bookings}</div><div class="kpi-s">เฉลี่ย ${money(avgTicket)}/คน</div></div>
+    <div class="kpi"><div class="kpi-l">HICAPS (ประกัน)</div><div class="kpi-v">${money(w.hicaps)}</div><div class="kpi-s">${hicapsPct.toFixed(1)}% ของยอด</div></div>
+    <div class="kpi"><div class="kpi-l">Voucher ขายได้</div><div class="kpi-v">${money(w.voucherSold)}</div><div class="kpi-s">รายได้ล่วงหน้า</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-t">แนวโน้มยอดขายรายสัปดาห์</div>
+      <div class="card-d">เปรียบเทียบยอดขายรวมแต่ละสัปดาห์</div>
+      <div class="chartbox" style="height:230px"><canvas id="c-trend"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-t">สัดส่วนช่องทางชำระเงิน</div>
+      <div class="card-d">สัปดาห์ ${w.label}</div>
+      <div class="row-flex" style="align-items:center">
+        <div class="chartbox" style="width:150px;height:150px"><canvas id="c-pay"></canvas></div>
+        <div style="flex:1;min-width:150px" id="pay-legend"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">ตารางยอดขายทุกสัปดาห์</div>
+    <div class="card-d">คลิกแถวเพื่อเลือกสัปดาห์นั้น</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>สัปดาห์</th><th class="num">ยอดรวม</th><th class="num">เงินสด</th><th class="num">บัตร</th><th class="num">HICAPS</th><th class="num">ลูกค้า</th><th class="num">เฉลี่ย/คน</th></tr></thead>
+      <tbody>${DATA.slice().reverse().map(x=>{const i=DATA.indexOf(x);return `<tr onclick="setWeek(${i})" ${i===curWeek?'style="background:var(--accent-bg)"':''}>
+        <td style="font-weight:600">${x.label}</td>
+        <td class="num" style="font-weight:600">${money(x.totalSales)}</td>
+        <td class="num" style="color:var(--muted)">${money(x.cash)}</td>
+        <td class="num" style="color:var(--muted)">${money(x.card)}</td>
+        <td class="num" style="color:var(--good)">${money(x.hicaps)}</td>
+        <td class="num" style="color:var(--muted)">${x.bookings}</td>
+        <td class="num" style="color:var(--muted)">${money(x.totalSales/x.bookings)}</td></tr>`}).join('')}</tbody>
+    </table></div>
+  </div>
+
+  <div class="note">
+    <div class="note-t">◆ สรุป</div>
+    <p>สัปดาห์ <b>${w.label}</b> ทำยอด <b>${money(w.totalSales)}</b> จาก <b>${w.bookings} ลูกค้า</b>
+    ${prev?`— ${d>=0?'เพิ่มขึ้น':'ลดลง'} <b>${fmtPct(d)}</b> จากสัปดาห์ก่อน`:''}.
+    บัตรเป็นช่องทางหลัก <b>${Math.round(w.card/w.totalSales*100)}%</b> ขณะที่ HICAPS อยู่ที่ <b>${hicapsPct.toFixed(1)}%</b>
+    — กลุ่มประกันกำลังโตขึ้น น่าจับตาเป็นรายได้ระยะยาว.</p>
+  </div>`;
+
+  // trend chart
+  charts.trend=new Chart($('c-trend'),{
+    type:'line',
+    data:{labels:DATA.map(x=>x.label),datasets:[{
+      data:DATA.map(x=>x.totalSales),borderColor:'#A07C55',backgroundColor:'rgba(160,124,85,.07)',
+      borderWidth:2,pointRadius:4,pointBackgroundColor:'#A07C55',pointBorderColor:'#fff',pointBorderWidth:2,tension:.3,fill:true
+    }]},
+    options:{...CHART_BASE,scales:{...CHART_BASE.scales,y:{...CHART_BASE.scales.y,ticks:{...CHART_BASE.scales.y.ticks,callback:v=>'$'+(v/1000).toFixed(0)+'k'}}}}
   });
-  
-  // Extract week label from filename
-  const title = file.getName();
-  const total = totalCash + totalCard + totalHicaps + totalFresha;
-  
-  if (total < 100) return null; // Skip empty weeks
-  
-  return {
-    label: title.replace(' Weekly Report Form','').trim(),
-    fileId: file.getId(),
-    total: Math.round(total),
-    cash: Math.round(totalCash),
-    card: Math.round(totalCard),
-    hicaps: Math.round(totalHicaps),
-    fresha: Math.round(totalFresha),
-    voucher_sold: Math.round(totalVoucherSold),
-    bookings: totalBookings,
-    services: serviceCount,
-    addons: addonCount,
-    therapists: therapistHours,
-    hicaps_funds: hicapsFunds
-  };
+
+  // payment doughnut
+  const pay=[{l:'บัตร/EFTPOS',v:w.card,c:'#A07C55'},{l:'เงินสด',v:w.cash,c:'#869073'},{l:'HICAPS',v:w.hicaps,c:'#BC8A5F'},{l:'Fresha',v:w.fresha,c:'#C7A87C'}].filter(x=>x.v>0);
+  const pt=pay.reduce((s,x)=>s+x.v,0);
+  charts.pay=new Chart($('c-pay'),{type:'doughnut',
+    data:{labels:pay.map(x=>x.l),datasets:[{data:pay.map(x=>x.v),backgroundColor:pay.map(x=>x.c),borderWidth:2,borderColor:'#fff'}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'64%',plugins:{legend:{display:false},tooltip:CHART_BASE.plugins.tooltip}}});
+  $('pay-legend').innerHTML=pay.map(x=>`<div style="display:flex;align-items:center;gap:9px;padding:5px 0">
+    <span style="width:11px;height:11px;border-radius:3px;background:${x.c}"></span>
+    <span style="flex:1;font-size:12.5px;color:var(--muted)">${x.l}</span>
+    <span style="font-size:12.5px;font-weight:600">${money(x.v)}</span>
+    <span style="font-size:11.5px;color:var(--faint);width:38px;text-align:right">${Math.round(x.v/pt*100)}%</span></div>`).join('');
 }
+
+// ============================================================
+// TAB 2 — PAYROLL (เงินหมอ)
+// ============================================================
+function renderPay(){
+  const w=DATA[curWeek];
+  const ths=Object.entries(w.therapists).sort((a,b)=>b[1].pay-a[1].pay);
+  const totPay=ths.reduce((s,[,t])=>s+t.pay,0);
+  const totHours=ths.reduce((s,[,t])=>s+t.hours,0);
+  const totIncome=ths.reduce((s,[,t])=>s+t.income,0);
+  const blendedCost=totPay/totIncome*100;
+  const maxPay=ths[0][1].pay;
+
+  $('wrap').innerHTML=`
+  <div class="page-head">
+    <div class="page-title">เงินหมอนวด</div>
+    <div class="page-desc">ค่าจ้างแต่ละคน แยกชั่วโมง ประเภทการจ่าย และต้นทุน (จ่ายหมอกี่ % ของรายได้ที่เขาทำให้ร้าน) — คลิกชื่อเพื่อดูโปรไฟล์</div>
+  </div>
+  ${weekPicker()}
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-l">ค่าแรงรวมสัปดาห์นี้</div><div class="kpi-v">${money(totPay)}</div><div class="kpi-s">${ths.length} คน · ${totHours.toFixed(1)} ชม.</div></div>
+    <div class="kpi"><div class="kpi-l">ต้นทุนค่าแรง (blended)</div><div class="kpi-v">${blendedCost.toFixed(1)}%</div>
+      <span class="chip ${blendedCost<=50?'up':'dn'}">${blendedCost<=50?'อยู่ในเกณฑ์':'สูงกว่าเป้า 50%'}</span></div>
+    <div class="kpi"><div class="kpi-l">รายได้หมอสร้างรวม</div><div class="kpi-v">${money(totIncome)}</div><div class="kpi-s">ก่อนหักค่าแรง</div></div>
+    <div class="kpi"><div class="kpi-l">ค่าจ้างเฉลี่ย/ชม.</div><div class="kpi-v">${money(totPay/totHours)}</div><div class="kpi-s">ทั้งทีม</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-t">ค่าจ้างรายคน</div><div class="card-d">เรียงจากมากไปน้อย</div>
+      <div class="chartbox" style="height:260px"><canvas id="c-pay-bar"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-t">ต้นทุนค่าแรง (% ของรายได้ที่สร้าง)</div><div class="card-d">ยิ่งต่ำยิ่งดีต่อร้าน — เส้นแดงคือเป้า 50%</div>
+      <div class="chartbox" style="height:260px"><canvas id="c-cost"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">ตารางเงินหมอ — ${w.label}</div>
+    <div class="card-d">คลิกแถวเพื่อดูโปรไฟล์รายคน · ตัวเลขจ่ายจริงแก้ได้ในเวอร์ชันเชื่อม Sheet</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>หมอนวด</th><th>ประเภท</th><th class="num">ชั่วโมง</th><th class="num">ค่าจ้าง</th><th class="num">รายได้ที่สร้าง</th><th class="num">$/ชม.</th><th>ต้นทุน %</th></tr></thead>
+      <tbody>${ths.map(([n,t])=>{
+        const cost=t.pay/t.income*100, rph=t.income/t.hours;
+        const tag=t.type==='ABN'?'tag-abn':t.type==='Cash'?'tag-cash':'tag-hy';
+        return `<tr onclick="showProfile('${n}')">
+        <td><div class="name-cell"><span class="av" style="background:${avatarColor(n)}22;color:${avatarColor(n)}">${n.slice(0,2).toUpperCase()}</span>${n}</div></td>
+        <td><span class="tag ${tag}">${t.type}</span></td>
+        <td class="num">${t.hours}</td>
+        <td class="num" style="font-weight:600">${money(t.pay)}</td>
+        <td class="num" style="color:var(--muted)">${money(t.income)}</td>
+        <td class="num" style="color:var(--accent);font-weight:600">${money(rph)}</td>
+        <td><div style="display:flex;align-items:center;gap:8px"><div class="minibar" style="flex:1"><i style="width:${Math.min(cost,100)}%;background:${cost<=50?'var(--good)':cost<=58?'var(--warn)':'var(--bad)'}"></i></div><span style="font-size:11.5px;color:var(--muted);width:38px">${cost.toFixed(0)}%</span></div></td></tr>`}).join('')}</tbody>
+    </table></div>
+  </div>
+
+  <div class="note">
+    <div class="note-t">◆ อ่านตารางยังไง</div>
+    <p><b>$/ชม.</b> = รายได้ที่หมอสร้างต่อชั่วโมง ยิ่งสูงยิ่งคุ้ม — ใช้วัดประสิทธิภาพได้แม้ทำวันไม่เท่ากัน.
+    <b>ต้นทุน %</b> = จ่ายหมอกี่ % ของรายได้ที่เขาทำ ยิ่งต่ำร้านยิ่งได้กำไร.
+    ทีมสัปดาห์นี้ต้นทุนรวม <b>${blendedCost.toFixed(1)}%</b> ${blendedCost<=50?'อยู่ในเกณฑ์ดี':'เกินเป้า 50% เล็กน้อย ลองดูการจัดเวรวันเงียบ'}.</p>
+  </div>`;
+
+  charts.payBar=new Chart($('c-pay-bar'),{type:'bar',
+    data:{labels:ths.map(([n])=>n),datasets:[{data:ths.map(([,t])=>t.pay),backgroundColor:ths.map(([n])=>avatarColor(n)),borderRadius:5,maxBarThickness:34}]},
+    options:{...CHART_BASE,scales:{...CHART_BASE.scales,y:{...CHART_BASE.scales.y,ticks:{...CHART_BASE.scales.y.ticks,callback:v=>'$'+v}}}}});
+
+  const costData=ths.map(([,t])=>t.pay/t.income*100);
+  charts.cost=new Chart($('c-cost'),{type:'bar',
+    data:{labels:ths.map(([n])=>n),datasets:[{data:costData,backgroundColor:costData.map(c=>c<=50?'#5F8A6B':c<=58?'#B5793F':'#B5604F'),borderRadius:5,maxBarThickness:34}]},
+    options:{...CHART_BASE,scales:{...CHART_BASE.scales,y:{...CHART_BASE.scales.y,ticks:{...CHART_BASE.scales.y.ticks,callback:v=>v+'%'},suggestedMax:70}},
+      plugins:{...CHART_BASE.plugins,annotation:false}}});
+}
+
+// PROFILE modal-ish (render in place)
+function showProfile(name){
+  const weeks=DATA.filter(w=>w.therapists[name]);
+  const w=DATA[curWeek].therapists[name]?DATA[curWeek]:weeks[weeks.length-1];
+  const t=w.therapists[name];
+  const cost=t.pay/t.income*100, rph=t.income/t.hours;
+  const allRev=Object.values(w.therapists).reduce((s,x)=>s+x.income,0);
+  const sharePct=t.income/allRev*100;
+  const c=avatarColor(name);
+
+  $('wrap').innerHTML=`
+  <div style="margin-bottom:16px"><button class="btn btn-ghost" onclick="go('pay')">← กลับ</button></div>
+  <div class="card">
+    <div class="prof-head">
+      <div class="prof-av" style="background:${c}">${name.slice(0,2).toUpperCase()}</div>
+      <div><div class="prof-name">${name}</div><div class="prof-meta">ประเภท ${t.type} · สัปดาห์ ${w.label}</div></div>
+    </div>
+    <div class="kpis" style="margin-bottom:0">
+      <div class="kpi"><div class="kpi-l">ค่าจ้าง</div><div class="kpi-v">${money(t.pay)}</div><div class="kpi-s">${t.hours} ชม.</div></div>
+      <div class="kpi"><div class="kpi-l">รายได้ที่สร้าง</div><div class="kpi-v">${money(t.income)}</div><div class="kpi-s">${sharePct.toFixed(1)}% ของร้าน</div></div>
+      <div class="kpi"><div class="kpi-l">$/ชั่วโมง</div><div class="kpi-v">${money(rph)}</div><div class="kpi-s">ประสิทธิภาพ</div></div>
+      <div class="kpi"><div class="kpi-l">ต้นทุน</div><div class="kpi-v">${cost.toFixed(1)}%</div><span class="chip ${cost<=50?'up':'dn'}">${cost<=50?'คุ้ม':'สูง'}</span></div>
+    </div>
+  </div>
+  ${weeks.length>1?`<div class="card">
+    <div class="card-t">แนวโน้มของ ${name}</div><div class="card-d">เทียบหลายสัปดาห์</div>
+    <div class="chartbox" style="height:220px"><canvas id="c-prof"></canvas></div>
+  </div>`:''}
+  <div class="note"><div class="note-t">◆ สรุปรายคน</div>
+    <p><b>${name}</b> สัปดาห์นี้สร้างรายได้ <b>${money(t.income)}</b> (${sharePct.toFixed(1)}% ของทั้งร้าน) ทำงาน ${t.hours} ชม.
+    คิดเป็น <b>${money(rph)}/ชม.</b> ต้นทุนค่าแรง <b>${cost.toFixed(1)}%</b>
+    ${cost<=48?'— ถือว่าคุ้มค่ามาก ควรให้เวลา peak':cost<=55?'— อยู่ในเกณฑ์ปกติ':'— ค่อนข้างสูง ลองดูชั่วโมงว่าง'}.</p></div>`;
+
+  if(weeks.length>1){
+    charts.prof=new Chart($('c-prof'),{type:'line',
+      data:{labels:weeks.map(x=>x.label),datasets:[
+        {label:'รายได้ที่สร้าง',data:weeks.map(x=>x.therapists[name].income),borderColor:c,backgroundColor:c+'15',borderWidth:2,pointRadius:4,pointBackgroundColor:c,tension:.3,fill:true,yAxisID:'y'},
+        {label:'ค่าจ้าง',data:weeks.map(x=>x.therapists[name].pay),borderColor:'#9A9486',borderWidth:2,borderDash:[5,4],pointRadius:3,tension:.3,yAxisID:'y'}
+      ]},
+      options:{...CHART_BASE,plugins:{...CHART_BASE.plugins,legend:{display:true,position:'bottom',labels:{font:{size:11},color:'#908A80',usePointStyle:true,boxWidth:6}}},
+        scales:{...CHART_BASE.scales,y:{...CHART_BASE.scales.y,ticks:{...CHART_BASE.scales.y.ticks,callback:v=>'$'+v}}}}});
+  }
+}
+
+// ============================================================
+// TAB 3 — COMPARE
+// ============================================================
+let cmpSel=[];
+function renderCompare(){
+  const w=DATA[curWeek];
+  const names=Object.keys(w.therapists);
+  if(cmpSel.length===0)cmpSel=names.slice(0,2);
+  cmpSel=cmpSel.filter(n=>names.includes(n));
+
+  $('wrap').innerHTML=`
+  <div class="page-head">
+    <div class="page-title">เทียบหมอนวด</div>
+    <div class="page-desc">เลือก 2–3 คนเพื่อเปรียบเทียบประสิทธิภาพข้างกัน — ดูว่าใครคุ้มกว่าเป็นเปอร์เซ็นต์</div>
+  </div>
+  ${weekPicker()}
+  <div class="card">
+    <div class="card-t">เลือกหมอที่จะเทียบ <small class="hint">(สูงสุด 3 คน)</small></div>
+    <div class="card-d">แตะชื่อเพื่อเลือก/ยกเลิก</div>
+    <div class="picker">${names.map(n=>`<div class="ppill${cmpSel.includes(n)?' sel':''}" onclick="toggleCmp('${n}')">${n}</div>`).join('')}</div>
+  </div>
+  <div id="cmp-out"></div>`;
+  renderCmpOut();
+}
+function toggleCmp(n){
+  if(cmpSel.includes(n))cmpSel=cmpSel.filter(x=>x!==n);
+  else if(cmpSel.length<3)cmpSel.push(n);
+  renderCompare();
+}
+function renderCmpOut(){
+  const w=DATA[curWeek];
+  if(cmpSel.length<2){$('cmp-out').innerHTML=`<div class="card"><div class="empty">เลือกอย่างน้อย 2 คนเพื่อเปรียบเทียบ</div></div>`;return}
+  const people=cmpSel.map(n=>({n,...w.therapists[n],rph:w.therapists[n].income/w.therapists[n].hours,cost:w.therapists[n].pay/w.therapists[n].income*100}));
+
+  const metrics=[
+    {k:'rph',label:'รายได้/ชั่วโมง',fmt:money,better:'high'},
+    {k:'income',label:'รายได้ที่สร้าง',fmt:money,better:'high'},
+    {k:'hours',label:'ชั่วโมงทำงาน',fmt:v=>v+' ชม.',better:'high'},
+    {k:'pay',label:'ค่าจ้าง',fmt:money,better:'neutral'},
+    {k:'cost',label:'ต้นทุน % (ยิ่งต่ำดี)',fmt:v=>v.toFixed(1)+'%',better:'low'}
+  ];
+
+  let html=`<div class="card"><div class="card-t">เปรียบเทียบ ${cmpSel.join(' · ')}</div><div class="card-d">สัปดาห์ ${w.label}</div><div class="cmp-grid">`;
+  metrics.forEach(m=>{
+    const vals=people.map(p=>p[m.k]);
+    const max=Math.max(...vals), min=Math.min(...vals);
+    const best=m.better==='high'?max:m.better==='low'?min:null;
+    html+=`<div class="cmp-row"><div class="cmp-metric">${m.label}</div><div class="cmp-bars">`;
+    people.forEach((p,i)=>{
+      const v=p[m.k], w_=max>0?Math.max(v/max*100,18):18;
+      const isBest=best!==null&&v===best;
+      html+=`<div class="cmp-bar"><span class="cn">${p.n}</span>
+        <div class="ct"><div class="cf" style="width:${w_}%;background:${avatarColor(p.n)}">${m.fmt(v)}</div></div>
+        ${isBest?'<span class="win">▲ ดีสุด</span>':'<span style="width:48px"></span>'}</div>`;
+    });
+    html+=`</div></div>`;
+  });
+  html+=`</div></div>`;
+
+  // radar
+  html+=`<div class="card"><div class="card-t">ภาพรวมเชิงเปรียบเทียบ</div><div class="card-d">normalize เป็น % เทียบกับคนที่ดีที่สุดในแต่ละด้าน</div>
+    <div class="chartbox" style="height:300px"><canvas id="c-radar"></canvas></div></div>`;
+
+  // % diff summary
+  if(people.length===2){
+    const [a,b]=people;
+    html+=`<div class="note"><div class="note-t">◆ สรุปการเทียบ</div><p>
+    <b>${a.n}</b> ทำรายได้/ชม. <b>${money(a.rph)}</b> ส่วน <b>${b.n}</b> <b>${money(b.rph)}</b> —
+    ${a.rph>b.rph?`${a.n} สูงกว่า <b>${Math.abs(pct(a.rph,b.rph)).toFixed(1)}%</b>`:`${b.n} สูงกว่า <b>${Math.abs(pct(b.rph,a.rph)).toFixed(1)}%</b>`}.
+    ด้านต้นทุน ${a.cost<b.cost?`<b>${a.n}</b> คุมได้ดีกว่า (${a.cost.toFixed(1)}% vs ${b.cost.toFixed(1)}%)`:`<b>${b.n}</b> คุมได้ดีกว่า (${b.cost.toFixed(1)}% vs ${a.cost.toFixed(1)}%)`}.</p></div>`;
+  }
+  $('cmp-out').innerHTML=html;
+
+  // radar chart
+  const dims=['รายได้/ชม.','รายได้รวม','ชั่วโมง','คุมต้นทุน'];
+  const norm=people.map(p=>{
+    const maxRph=Math.max(...people.map(x=>x.rph)), maxInc=Math.max(...people.map(x=>x.income)), maxHr=Math.max(...people.map(x=>x.hours)), minCost=Math.min(...people.map(x=>x.cost));
+    return [p.rph/maxRph*100, p.income/maxInc*100, p.hours/maxHr*100, minCost/p.cost*100];
+  });
+  charts.radar=new Chart($('c-radar'),{type:'radar',
+    data:{labels:dims,datasets:people.map((p,i)=>({label:p.n,data:norm[i],borderColor:avatarColor(p.n),backgroundColor:avatarColor(p.n)+'22',borderWidth:2,pointBackgroundColor:avatarColor(p.n),pointRadius:3}))},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'bottom',labels:{font:{size:11.5},color:'#908A80',usePointStyle:true,boxWidth:7}},tooltip:CHART_BASE.plugins.tooltip},
+      scales:{r:{beginAtZero:true,max:100,ticks:{display:false,stepSize:25},grid:{color:'#EAE6DF'},angleLines:{color:'#EAE6DF'},pointLabels:{font:{size:11.5},color:'#6e6457'}}}}});
+}
+
+// ============================================================
+// TAB 4 — SERVICE & ADDON
+// ============================================================
+function renderService(){
+  const w=DATA[curWeek];
+  const svc=Object.entries(w.services).sort((a,b)=>b[1]-a[1]);
+  const svcTotal=svc.reduce((s,[,v])=>s+v,0);
+  const addons=Object.entries(w.addons).sort((a,b)=>b[1]-a[1]);
+  const addonTotal=addons.reduce((s,[,v])=>s+v,0);
+  const attachRate=addonTotal/w.bookings*100;
+
+  $('wrap').innerHTML=`
+  <div class="page-head">
+    <div class="page-title">บริการ & Add-on</div>
+    <div class="page-desc">บริการยอดนิยม และ add-on ที่ลูกค้าซื้อเสริม — รวมถึง margin ที่ร้านได้ vs ที่จ่ายหมอ</div>
+  </div>
+  ${weekPicker()}
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-l">บริการทั้งหมด</div><div class="kpi-v">${svcTotal}</div><div class="kpi-s">ครั้งในสัปดาห์</div></div>
+    <div class="kpi"><div class="kpi-l">Add-on รวม</div><div class="kpi-v">${addonTotal}</div><div class="kpi-s">ครั้ง</div></div>
+    <div class="kpi"><div class="kpi-l">Attach rate</div><div class="kpi-v">${attachRate.toFixed(0)}%</div><div class="kpi-s">ลูกค้าที่ซื้อเสริม</div></div>
+    <div class="kpi"><div class="kpi-l">บริการขายดีสุด</div><div class="kpi-v" style="font-size:18px">${svc[0][0]}</div><div class="kpi-s">${svc[0][1]} ครั้ง</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><div class="card-t">สัดส่วนประเภทบริการ</div><div class="card-d">สัปดาห์ ${w.label}</div>
+      <div class="row-flex" style="align-items:center">
+        <div class="chartbox" style="width:160px;height:160px"><canvas id="c-svc"></canvas></div>
+        <div style="flex:1;min-width:140px" id="svc-leg"></div>
+      </div>
+    </div>
+    <div class="card"><div class="card-t">Add-on แต่ละชนิด</div><div class="card-d">จำนวนครั้งที่ขายได้</div>
+      <div class="chartbox" style="height:200px"><canvas id="c-addon"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">Margin ของ Add-on</div>
+    <div class="card-d">ส่วนต่างที่ร้านได้ (เก็บลูกค้า − จ่ายหมอ) × จำนวนครั้ง</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Add-on</th><th class="num">จำนวน</th><th class="num">จ่ายหมอ/ครั้ง</th><th class="num">ร้านได้/ครั้ง*</th><th class="num">กำไรรวม*</th></tr></thead>
+      <tbody>${addons.map(([n,c])=>{
+        const payH=ADDON_PAY[n]||0, chg=ADDON_CHARGE[n]||0, margin=Math.max(chg-payH,0)*c;
+        return `<tr style="cursor:default"><td style="font-weight:500">${n}</td><td class="num">${c}</td>
+        <td class="num" style="color:var(--muted)">$${payH}</td>
+        <td class="num" style="color:var(--muted)">${chg?'$'+chg:'—'}</td>
+        <td class="num" style="font-weight:600;color:${margin>0?'var(--good)':'var(--faint)'}">${margin>0?money(margin):'—'}</td></tr>`}).join('')}</tbody>
+    </table></div>
+    <small class="hint">* ราคาที่ร้านเก็บลูกค้าเป็นค่าประมาณ — แก้ได้เมื่อเชื่อมระบบจริง</small>
+  </div>
+
+  <div class="note"><div class="note-t">◆ โอกาสเพิ่มกำไร</div>
+    <p>Attach rate อยู่ที่ <b>${attachRate.toFixed(0)}%</b> — ถ้าดันขึ้นอีก 10% โดยเทรนหมอให้เสนอ add-on ที่ margin ดี
+    (เช่น <b>${addons[0][0]}</b>) จะเพิ่มกำไรทันทีโดยไม่ต้องเพิ่มจำนวนลูกค้า.</p></div>`;
+
+  const svcColors=['#A07C55','#869073','#BC8A5F','#7D8B6A','#C7A87C','#9A9486','#B0A18C'];
+  charts.svc=new Chart($('c-svc'),{type:'doughnut',
+    data:{labels:svc.map(([n])=>n),datasets:[{data:svc.map(([,v])=>v),backgroundColor:svcColors,borderWidth:2,borderColor:'#fff'}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{display:false},tooltip:CHART_BASE.plugins.tooltip}}});
+  $('svc-leg').innerHTML=svc.map(([n,v],i)=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 0">
+    <span style="width:10px;height:10px;border-radius:3px;background:${svcColors[i]}"></span>
+    <span style="flex:1;font-size:12px;color:var(--muted)">${n}</span>
+    <span style="font-size:12px;font-weight:600">${Math.round(v/svcTotal*100)}%</span></div>`).join('');
+
+  charts.addon=new Chart($('c-addon'),{type:'bar',
+    data:{labels:addons.map(([n])=>n),datasets:[{data:addons.map(([,v])=>v),backgroundColor:'#A07C55',borderRadius:5,maxBarThickness:28}]},
+    options:{...CHART_BASE,indexAxis:'y',scales:{x:{...CHART_BASE.scales.x,grid:{color:'#F2EFE9'}},y:{...CHART_BASE.scales.y,ticks:{...CHART_BASE.scales.y.ticks,font:{size:11}}}}}});
+}
+
+// ============================================================
+// TAB 5 — DAILY QUERY
+// ============================================================
+function renderQuery(){
+  const w=DATA[curWeek];
+  const names=Object.keys(w.therapists);
+  $('wrap').innerHTML=`
+  <div class="page-head">
+    <div class="page-title">ถามข้อมูลรายวัน</div>
+    <div class="page-desc">เลือกสัปดาห์และหมอ แล้วระบบสรุปให้ทันที — เวอร์ชันเชื่อม AI จะถามเป็นประโยคได้</div>
+  </div>
+  ${weekPicker()}
+  <div class="grid2">
+    <div class="card">
+      <div class="card-t">ดูข้อมูลหมอรายคน</div><div class="card-d">เลือกชื่อเพื่อดูสรุป</div>
+      <div class="field"><label>หมอนวด</label>
+        <select id="q-name" onchange="runQuery()">${names.map(n=>`<option value="${n}">${n}</option>`).join('')}</select></div>
+      <div id="q-result"></div>
+    </div>
+    <div class="card">
+      <div class="card-t">สรุปสัปดาห์ ${w.label}</div><div class="card-d">ตัวเลขสำคัญ</div>
+      <div class="qres">
+        ยอดขายรวม <b>${money(w.totalSales)}</b> จาก <b>${w.bookings}</b> ลูกค้า<br>
+        ค่าแรงหมอรวม <b>${money(Object.values(w.therapists).reduce((s,t)=>s+t.pay,0))}</b><br>
+        หมอที่ทำรายได้สูงสุด <b>${Object.entries(w.therapists).sort((a,b)=>b[1].income-a[1].income)[0][0]}</b><br>
+        HICAPS <b>${money(w.hicaps)}</b> · Voucher <b>${money(w.voucherSold)}</b>
+      </div>
+    </div>
+  </div>`;
+  runQuery();
+}
+function runQuery(){
+  const w=DATA[curWeek];
+  const n=$('q-name').value;
+  const t=w.therapists[n];
+  if(!t)return;
+  const rph=t.income/t.hours, cost=t.pay/t.income*100;
+  const allRev=Object.values(w.therapists).reduce((s,x)=>s+x.income,0);
+  $('q-result').innerHTML=`<div class="qres">
+    <b>${n}</b> · สัปดาห์ ${w.label}<br><br>
+    • ทำงาน <b>${t.hours} ชม.</b> ประเภท <b>${t.type}</b><br>
+    • ค่าจ้าง <b>${money(t.pay)}</b><br>
+    • สร้างรายได้ <b>${money(t.income)}</b> (<b>${(t.income/allRev*100).toFixed(1)}%</b> ของร้าน)<br>
+    • รายได้/ชม. <b>${money(rph)}</b><br>
+    • ต้นทุนค่าแรง <b>${cost.toFixed(1)}%</b> ${cost<=50?'✓ คุ้ม':'⚠ สูง'}
+  </div>`;
+}
+
+// ============================================================
+// TAB 6 — INSIGHT
+// ============================================================
+function renderInsight(){
+  const w=DATA[curWeek];
+  const ths=Object.entries(w.therapists);
+  const totPay=ths.reduce((s,[,t])=>s+t.pay,0);
+  const totIncome=ths.reduce((s,[,t])=>s+t.income,0);
+  const blended=totPay/totIncome*100;
+  const ranked=ths.map(([n,t])=>({n,rph:t.income/t.hours,...t})).sort((a,b)=>b.rph-a.rph);
+  const prev=curWeek>0?DATA[curWeek-1]:null;
+  const salesDiff=prev?pct(w.totalSales,prev.totalSales):0;
+
+  // alerts
+  const alerts=[];
+  if(blended>50)alerts.push({lv:'warn',t:'ต้นทุนค่าแรงสูง',d:`สัปดาห์นี้อยู่ที่ ${blended.toFixed(1)}% เกินเป้า 50% — ลองลดเวรวันเงียบ หรือเพิ่มยอดขายต่อหมอ`});
+  if(prev&&salesDiff<-15)alerts.push({lv:'warn',t:'ยอดขายตกแรง',d:`ลดลง ${Math.abs(salesDiff).toFixed(1)}% จากสัปดาห์ก่อน — ช่วง winter/school holidays ควรมีโปรกระตุ้น`});
+  ths.forEach(([n,t])=>{const c=t.pay/t.income*100;if(c>60)alerts.push({lv:'bad',t:`${n} ต้นทุนสูงผิดปกติ`,d:`${c.toFixed(1)}% — ตรวจสอบชั่วโมงว่าง หรือ rate`})});
+  if(alerts.length===0)alerts.push({lv:'good',t:'ทุกอย่างอยู่ในเกณฑ์',d:'ไม่พบความผิดปกติด้านต้นทุนหรือยอดขาย'});
+
+  $('wrap').innerHTML=`
+  <div class="page-head">
+    <div class="page-title">วิเคราะห์ & ต่อยอด</div>
+    <div class="page-desc">ระบบเตือนความผิดปกติ จัดอันดับประสิทธิภาพ และคำแนะนำเชิงธุรกิจสำหรับร้านย่าน Brighton</div>
+  </div>
+  ${weekPicker()}
+
+  <div class="card">
+    <div class="card-t">⚠ การแจ้งเตือน (Alerts)</div><div class="card-d">ความผิดปกติที่ควรดู</div>
+    ${alerts.map(a=>`<div class="note ${a.lv==='good'?'':'warn'}" style="margin-top:10px">
+      <div class="note-t">${a.lv==='bad'?'●':a.lv==='warn'?'▲':'✓'} ${a.t}</div><p>${a.d}</p></div>`).join('')}
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-t">อันดับประสิทธิภาพ (รายได้/ชม.)</div><div class="card-d">ใครคุ้มสุด — ควรได้เวลา peak</div>
+      <div class="tbl-wrap"><table><thead><tr><th>#</th><th>หมอ</th><th class="num">$/ชม.</th><th class="num">ชม.</th></tr></thead>
+      <tbody>${ranked.map((p,i)=>`<tr style="cursor:default"><td style="color:var(--faint);font-weight:600">${i+1}</td>
+        <td><div class="name-cell"><span class="av" style="background:${avatarColor(p.n)}22;color:${avatarColor(p.n)}">${p.n.slice(0,2).toUpperCase()}</span>${p.n}</div></td>
+        <td class="num" style="font-weight:600;color:var(--accent)">${money(p.rph)}</td>
+        <td class="num" style="color:var(--muted)">${p.hours}</td></tr>`).join('')}</tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-t">ต้นทุนค่าแรงรวม</div><div class="card-d">เทียบทุกสัปดาห์ — เป้า ≤ 50%</div>
+      <div class="chartbox" style="height:200px"><canvas id="c-blended"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">📈 พยากรณ์ & แผนกระตุ้นยอด</div>
+    <div class="card-d">จากเทรนด์จริง + ปฏิทินย่าน Brighton</div>
+    <div class="note"><div class="note-t">◆ พยากรณ์ช่วงนี้ (มิ.ย.–ก.ค.)</div>
+      <p>เป็นช่วง <b>winter + school holidays</b> ของ Brighton — ครอบครัวเดินทาง ยอดมักตก
+      (เห็นจริงจากข้อมูล: ยอดแกว่งช่วงกลางมิ.ย.) ควรเตรียม <b>โปรหน้าหนาว</b> ล่วงหน้า.</p></div>
+    <div class="note"><div class="note-t">◆ แผนกระตุ้นยอด</div>
+      <p>• <b>ช่วงเงียบ:</b> Winter package (Hot Stone + Deep Tissue), re-engage ลูกค้าหาย 60 วัน<br>
+      • <b>ช่วง peak (ธ.ค.):</b> pre-sell gift voucher ล่วงหน้า (เคยขายได้หลักพัน/สัปดาห์)<br>
+      • <b>เจาะ corporate:</b> ร้านค้ากว่า 260 แห่งบน Church St — เสนอแพ็กพนักงาน weekday<br>
+      • <b>ดัน HICAPS:</b> remedial กำลังโต — เพิ่ม provider (Bupa) ปลดล็อกลูกค้าประกัน</p></div>
+  </div>`;
+
+  charts.blended=new Chart($('c-blended'),{type:'bar',
+    data:{labels:DATA.map(x=>x.label),datasets:[{
+      data:DATA.map(x=>{const tp=Object.values(x.therapists).reduce((s,t)=>s+t.pay,0);const ti=Object.values(x.therapists).reduce((s,t)=>s+t.income,0);return tp/ti*100}),
+      backgroundColor:DATA.map(x=>{const tp=Object.values(x.therapists).reduce((s,t)=>s+t.pay,0);const ti=Object.values(x.therapists).reduce((s,t)=>s+t.income,0);return (tp/ti*100)<=50?'#5F8A6B':'#B5793F'}),
+      borderRadius:5,maxBarThickness:40}]},
+    options:{...CHART_BASE,scales:{...CHART_BASE.scales,y:{...CHART_BASE.scales.y,ticks:{...CHART_BASE.scales.y.ticks,callback:v=>v+'%'},suggestedMax:65}}}});
+}
+
+// ============================================================
+// TAB 7 — PROFIT & EXPENSES
+// ============================================================
+let expenses={fixed:[],variable:[]};
+function renderProfit(){
+  const w=DATA[curWeek];
+  const totPay=Object.values(w.therapists).reduce((s,t)=>s+t.pay,0);
+  const fixedTotal=expenses.fixed.reduce((s,e)=>s+e.amt,0)/4.33; // หารเป็นรายสัปดาห์
+  const varTotal=expenses.variable.reduce((s,e)=>s+e.amt,0);
+  const netProfit=w.totalSales-totPay-fixedTotal-varTotal;
+  const breakeven=totPay+fixedTotal+varTotal;
+  const margin=w.totalSales>0?netProfit/w.totalSales*100:0;
+
+  $('wrap').innerHTML=`
+  <div class="page-head">
+    <div class="page-title">กำไรสุทธิ & ค่าใช้จ่าย</div>
+    <div class="page-desc">รายได้ − ค่าแรง − ค่าใช้จ่าย = กำไรจริง · กรอกค่าใช้จ่ายร้านเพื่อให้คำนวณแม่นยำ</div>
+  </div>
+  ${weekPicker()}
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-l">รายได้</div><div class="kpi-v">${money(w.totalSales)}</div><div class="kpi-s">สัปดาห์นี้</div></div>
+    <div class="kpi"><div class="kpi-l">ค่าแรงหมอ</div><div class="kpi-v" style="color:var(--bad)">−${money(totPay)}</div><div class="kpi-s">${(totPay/w.totalSales*100).toFixed(0)}% ของรายได้</div></div>
+    <div class="kpi"><div class="kpi-l">ค่าใช้จ่ายอื่น</div><div class="kpi-v" style="color:var(--bad)">−${money(fixedTotal+varTotal)}</div><div class="kpi-s">fixed+variable</div></div>
+    <div class="kpi"><div class="kpi-l">กำไรสุทธิ</div><div class="kpi-v" style="color:${netProfit>=0?'var(--good)':'var(--bad)'}">${netProfit>=0?money(netProfit):'−'+money(-netProfit)}</div>
+      <span class="chip ${netProfit>=0?'up':'dn'}">${margin.toFixed(1)}% margin</span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">โครงสร้างกำไร</div><div class="card-d">เงินเข้า vs เงินออก</div>
+    <div class="chartbox" style="height:90px"><canvas id="c-waterfall"></canvas></div>
+    <div class="note" style="margin-top:14px"><div class="note-t">◆ จุดคุ้มทุน (Break-even)</div>
+    <p>สัปดาห์นี้ต้องทำยอดอย่างน้อย <b>${money(breakeven)}</b> ถึงจะเท่าทุน —
+    ${w.totalSales>=breakeven?`ตอนนี้ <b>เกินทุนแล้ว ${money(w.totalSales-breakeven)}</b> ✓`:`ยังขาดอีก <b>${money(breakeven-w.totalSales)}</b>`}.
+    ${fixedTotal===0?'<br><b>หมายเหตุ:</b> ยังไม่ได้กรอกค่าใช้จ่ายคงที่ ตัวเลขกำไรจึงยังไม่รวมค่าเช่า/น้ำไฟ':''}</p></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-t">ค่าใช้จ่ายคงที่ (รายเดือน)</div>
+      <div class="card-d">ค่าเช่า น้ำไฟ ประกัน — ระบบหารเป็นรายสัปดาห์ให้</div>
+      <div id="fixed-list"></div>
+      <div class="row-flex" style="margin-top:10px">
+        <input type="text" id="fx-name" placeholder="ชื่อ เช่น ค่าเช่า" style="flex:2">
+        <input type="number" id="fx-amt" placeholder="บาท/เดือน" style="flex:1">
+        <button class="btn" onclick="addExp('fixed')">เพิ่ม</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-t">ค่าใช้จ่ายผันแปร (สัปดาห์นี้)</div>
+      <div class="card-d">ของจุกจิก น้ำมัน ทิชชู่ refund</div>
+      <div id="var-list"></div>
+      <div class="row-flex" style="margin-top:10px">
+        <input type="text" id="vr-name" placeholder="ชื่อ เช่น น้ำมันมะพร้าว" style="flex:2">
+        <input type="number" id="vr-amt" placeholder="บาท" style="flex:1">
+        <button class="btn" onclick="addExp('variable')">เพิ่ม</button>
+      </div>
+    </div>
+  </div>`;
+
+  renderExpList();
+  // waterfall (horizontal stacked)
+  charts.wf=new Chart($('c-waterfall'),{type:'bar',
+    data:{labels:[''],datasets:[
+      {label:'ค่าแรง',data:[totPay],backgroundColor:'#BC8A5F'},
+      {label:'ค่าใช้จ่าย',data:[fixedTotal+varTotal],backgroundColor:'#C7A87C'},
+      {label:'กำไร',data:[Math.max(netProfit,0)],backgroundColor:'#5F8A6B'}
+    ]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'bottom',labels:{font:{size:11},color:'#908A80',usePointStyle:true,boxWidth:7}},tooltip:CHART_BASE.plugins.tooltip},
+      scales:{x:{stacked:true,ticks:{color:'#908A80',font:{size:10},callback:v=>'$'+(v/1000).toFixed(0)+'k'},grid:{color:'#F2EFE9'}},y:{stacked:true,grid:{display:false}}}}});
+}
+function addExp(type){
+  const nm=$(type==='fixed'?'fx-name':'vr-name').value.trim();
+  const amt=parseFloat($(type==='fixed'?'fx-amt':'vr-amt').value);
+  if(!nm||!amt)return;
+  expenses[type].push({name:nm,amt});
+  renderProfit();
+}
+function delExp(type,i){expenses[type].splice(i,1);renderProfit()}
+function renderExpList(){
+  const f=$('fixed-list'),v=$('var-list');
+  if(f)f.innerHTML=expenses.fixed.length?expenses.fixed.map((e,i)=>
+    `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">
+      <span style="flex:1;font-size:13px">${e.name}</span>
+      <span style="font-size:13px;font-weight:600">${money(e.amt)}/ด.</span>
+      <span style="color:var(--faint);cursor:pointer;font-size:16px" onclick="delExp('fixed',${i})">×</span></div>`).join(''):'<div class="empty" style="padding:20px;font-size:12px">ยังไม่มีรายการ</div>';
+  if(v)v.innerHTML=expenses.variable.length?expenses.variable.map((e,i)=>
+    `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">
+      <span style="flex:1;font-size:13px">${e.name}</span>
+      <span style="font-size:13px;font-weight:600">${money(e.amt)}</span>
+      <span style="color:var(--faint);cursor:pointer;font-size:16px" onclick="delExp('variable',${i})">×</span></div>`).join(''):'<div class="empty" style="padding:20px;font-size:12px">ยังไม่มีรายการ</div>';
+}
+
+// ============================================================
+// LIVE DATA
+// ============================================================
+async function reload(){
+  if(!API_URL){
+    $('status-txt').textContent='ข้อมูลตัวอย่าง (ยังไม่เชื่อม)';
+    return;
+  }
+  const s=$('status');
+  $('status-txt').textContent='กำลังโหลด...';
+  try{
+    const r=await fetch(API_URL+'?action=data');
+    const j=await r.json();
+    if(j.success&&j.weeks&&j.weeks.length){
+      DATA=j.weeks.map(mapWeek);
+      curWeek=DATA.length-1;
+      s.classList.add('live');
+      $('status-txt').textContent='Live · '+DATA.length+' สัปดาห์';
+      render();
+    }else throw new Error('no data');
+  }catch(e){
+    $('status-txt').textContent='ใช้ข้อมูลตัวอย่าง';
+    DATA=JSON.parse(JSON.stringify(SEED));
+  }
+}
+function mapWeek(w){
+  const therapists={};
+  Object.entries(w.therapists||{}).forEach(([n,t])=>{
+    therapists[n]={type:t.cashPay>0&&t.abn>0?'Hybrid':t.abn>0?'ABN':'Cash',hours:t.hours,pay:t.totalPay,income:t.income};
+  });
+  return{label:w.label,sortKey:w.sortKey,totalSales:w.totalSales,cash:w.cash,card:w.card,hicaps:w.hicaps,fresha:w.fresha,
+    voucherSold:w.voucherSold,bookings:w.bookings||0,therapists,
+    addons:w.addons||{},services:w.services||{}};
+}
+
+// ============================================================
+// INIT
+// ============================================================
+buildTabs();
+render();
+reload();
+</script>
+</body>
+</html>
